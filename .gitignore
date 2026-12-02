@@ -1,0 +1,5 @@
+# Godot generated
+.godot/
+# Export outputs
+build/
+dist/*.zip
