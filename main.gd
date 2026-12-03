@@ -3,14 +3,14 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.3"
+const VERSION := "1.2.4"
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
 const HAND_SIZE := 5
 const DECK_SIZE := 30
 const MAX_COPIES := 3
-const TIER_WEAK: Array = ["accel", "slip", "pit", "tune", "slug", "spark", "feather", "chibi", "coolant"]
-const TIER_STRONG: Array = ["nitro", "overheat", "allout", "twin", "redzone", "gamble", "recycle", "lastgear", "watercool"]
+const TIER_WEAK: Array = ["accel", "slip", "pit", "tune", "slug", "spark", "feather", "chibi", "coolant", "topcycle"]
+const TIER_STRONG: Array = ["nitro", "overheat", "allout", "twin", "redzone", "gamble", "recycle", "lastgear", "watercool", "pitload", "heatex"]
 const TIER_NAMES: Array = ["弱", "普通", "強"]
 const TIER_COLORS: Array = [Color(0.62, 0.62, 0.66), Color(0.4, 0.62, 1.0), Color(1.0, 0.84, 0.3)]
 
@@ -56,9 +56,15 @@ const CARDS := {
 	"watercool": {"name": "水冷システム", "cost": 0, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 50, "special": "", "desc": "熱0。温度-50。冷却の切り札。"},
 	"thermo":  {"name": "サーモブースト", "cost": 4, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "thermo", "desc": "速度 +(現在の温度÷2)。熱いほど速い、高温域の主力。"},
 	"heatrun": {"name": "ヒートラン", "cost": 6, "gain": 26, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "desc": "速度+26。ただし熱コストが大きい。温度と引き換えの大加速。"},
-	"slug":    {"name": "スラグ", "cost": 1, "gain": 1, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "desc": "邪魔カード。速度+1しかない。"},
+	"slug":    {"name": "スラグ", "cost": 1, "gain": 1, "draw": 0, "junk_add": 0, "special": "", "desc": "邪魔カード。速度+1しかない。"},
+	"overclock": {"name": "オーバークロック", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "overclock", "desc": "次に使うカードの効果（速度・ドロー・冷却・強化）が2倍になる。使用するたび、このラン中は発熱コストが恒久的に+10（基本発熱3）。"},
+	"pitload": {"name": "ピットリロード", "cost": 2, "gain": 0, "draw": 4, "buff": 0, "junk_add": 0, "special": "pitload", "desc": "手札を全て山札に戻してシャッフルし、4枚ドロー。山札が15枚以下の時だけ使用できる。"},
+	"heatex":  {"name": "ヒートエクスチェンジ", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "heatex", "desc": "現在の温度と速度の数値を入れ替える。速度が100以上の時は使用できない。"},
+	"topcycle": {"name": "トップサイクル", "cost": 1, "gain": 0, "draw": 5, "buff": 0, "junk_add": 0, "special": "topcycle", "desc": "山札の上から5枚を捨て、5枚ドローする。"},
+	"reboot":  {"name": "リブートドライブ", "cost": 2, "gain": 0, "draw": 3, "buff": 0, "junk_add": 0, "special": "reboot", "desc": "使用済みのカードを全て山札に戻してシャッフルし、3枚ドロー。使用するとこのカードはこのラン中恒久的に消去される。"},
+	"tradein": {"name": "トレードイン", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "tradein", "desc": "手札を1枚選んで捨て、そのカードのレアリティによってドローする（灰→1枚、青→2枚、黄→3枚）。"},
 }
-const POOL: Array = ["accel", "gear", "slip", "nib", "tune", "recover", "chain", "wind", "draft", "pit", "turbo", "wallride", "nitro", "scrap", "gamble", "burn", "overheat", "allout", "shiftup", "endless", "redzone", "twin", "scrapyard", "junkpress", "recycle", "burnout", "feather", "lastgear", "spark", "massprod", "swarm", "coolant", "radiator", "vent", "watercool", "thermo", "heatrun"]
+const POOL: Array = ["accel", "gear", "slip", "nib", "tune", "recover", "chain", "wind", "draft", "pit", "turbo", "wallride", "nitro", "scrap", "gamble", "burn", "overheat", "allout", "shiftup", "endless", "redzone", "twin", "scrapyard", "junkpress", "recycle", "burnout", "feather", "lastgear", "spark", "massprod", "swarm", "coolant", "radiator", "vent", "watercool", "thermo", "heatrun", "overclock", "pitload", "heatex", "topcycle", "reboot", "tradein"]
 const RECOMMENDED := {"accel": 3, "gear": 2, "slip": 3, "nib": 1, "tune": 2, "recover": 2, "chain": 2, "wind": 0, "draft": 1, "pit": 3, "turbo": 1, "wallride": 0, "nitro": 1, "scrap": 0, "gamble": 0, "burn": 2, "overheat": 1, "allout": 1, "shiftup": 1, "endless": 2, "redzone": 0, "twin": 0, "scrapyard": 0, "junkpress": 0, "recycle": 0, "burnout": 0, "feather": 0, "lastgear": 0, "spark": 0, "massprod": 0, "swarm": 0, "coolant": 2, "radiator": 0, "vent": 0, "watercool": 0, "thermo": 0, "heatrun": 0}
 const PRESET_COMPRESS := {"burnout": 2, "feather": 3, "lastgear": 1, "slip": 3, "tune": 2, "recover": 2, "pit": 3, "burn": 2, "endless": 2, "accel": 3, "gear": 1, "chain": 2, "coolant": 2, "spark": 2}
 const PRESET_SLUG := {"scrapyard": 2, "junkpress": 2, "recycle": 1, "nitro": 1, "overheat": 1, "scrap": 2, "slip": 3, "tune": 3, "recover": 1, "pit": 3, "burn": 2, "endless": 1, "accel": 3, "coolant": 3, "chain": 2}
@@ -71,6 +77,14 @@ const BIKES := {
 	"frost": {"name": "フロストバイク", "color": Color(0.45, 0.75, 1.0), "desc": "救済仕様。目標速度-15%、開始温度10、冷却効果+50%。通常がクリアできない人向け。", "lock": ""},
 	"holy": {"name": "ホーリーバイク", "color": Color(1.0, 0.95, 0.6), "desc": "隠しバイク。目標速度×1.3と高いがコンボが効かない。その代わり初期手札10枚。", "lock": "隠しステージ9クリアで解放"},
 }
+
+# ---------------------------------------------------------------- 実績
+const ACHIEVEMENTS: Array = [
+	{"id": "a0", "name": "初制覇", "desc": "アセンション0をクリアする（フレイムバイク解放と連動）"},
+	{"id": "a5", "name": "嵐の覇者", "desc": "アセンション5をクリアする"},
+	{"id": "stage9", "name": "真核突破", "desc": "アセンション5の隠しステージ9をクリアする（ホーリーバイク解放と連動）"},
+	{"id": "a5_streak2", "name": "連覇", "desc": "アセンション5を2回連続でクリアする"},
+]
 
 # ---------------------------------------------------------------- ステージ特性
 const TRAITS := {
@@ -162,6 +176,11 @@ var stage_buff := 0                    # このステージの効果強化
 var perm_buff := 0                     # ラン中の永続強化（イベント）
 var pending_discount := 0
 var pending_double := false
+var pending_double_all := false        # オーバークロック: 次のカードの全効果2倍
+var overclock_heat_extra := 0          # オーバークロックのラン中恒久発熱コスト増
+var pending_discard_pick := false      # トレードイン等: 捨てる手札の選択待ち
+var run_a5_counted := false            # このランでA5クリアを記録済みか（実績の連続カウント用）
+var ach_toast_lines: Array = []        # 解除した実績名（クリア画面等で通知表示）
 var cards_played := 0
 var last_gain := 0
 var next_start_bonus := 0              # イベントによる次ステージ開始速度
@@ -243,6 +262,64 @@ func set_persistent_flag(flag_name: String, value: Variant = true) -> void:
 
 func get_persistent_flag(flag_name: String, default_value: Variant = false) -> Variant:
 	return persistent_flags.get(flag_name, default_value)
+
+# ---------------------------------------------------------------- 実績
+func unlock_achievement(aid: String) -> void:
+	if bool(get_persistent_flag("ach_" + aid, false)):
+		return
+	set_persistent_flag("ach_" + aid, true)
+	for a in ACHIEVEMENTS:
+		if str(a["id"]) == aid:
+			ach_toast_lines.append(str(a["name"]))
+
+func achievement_count() -> int:
+	var n := 0
+	for a in ACHIEVEMENTS:
+		if bool(get_persistent_flag("ach_" + str(a["id"]), false)):
+			n += 1
+	return n
+
+# A5クリア（ステージ8突破）を記録し、実績と連続カウントを更新する（1ランに1回だけ）
+func record_a5_clear() -> void:
+	if run_a5_counted:
+		return
+	run_a5_counted = true
+	set_persistent_flag("a5_cleared", true)
+	unlock_achievement("a5")
+	var streak := int(get_persistent_flag("a5_streak", 0)) + 1
+	set_persistent_flag("a5_streak", streak)
+	if streak >= 2:
+		unlock_achievement("a5_streak2")
+
+# A5クリアを挟まない敗北・ラン破棄・他難易度クリアで連続カウントを戻す
+func reset_a5_streak() -> void:
+	if int(get_persistent_flag("a5_streak", 0)) != 0:
+		set_persistent_flag("a5_streak", 0)
+
+func show_achievements() -> void:
+	overlay.visible = true
+	battle_ui.visible = false
+	clear_overlay()
+	overlay_box.custom_minimum_size = Vector2(680, 0)
+	overlay_box.add_child(make_label("実績 ― %d / %d 解除" % [achievement_count(), ACHIEVEMENTS.size()], 26, Color(0.65, 0.95, 0.85)))
+	for a in ACHIEVEMENTS:
+		var aid := str(a["id"])
+		var done := bool(get_persistent_flag("ach_" + aid, false))
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", card_style(Color(0.09, 0.12, 0.17, 0.95), Color(1.0, 0.84, 0.3) if done else Color(0.4, 0.45, 0.5), 3))
+		overlay_box.add_child(panel)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 3)
+		panel.add_child(vb)
+		vb.add_child(make_label(("★ " if done else "☆ ") + str(a["name"]), 18, Color(1.0, 0.85, 0.4) if done else Color(0.85, 0.88, 0.92)))
+		vb.add_child(make_label(str(a["desc"]), 14))
+		var status := "解除済み" if done else "未解除"
+		if aid == "a5_streak2":
+			status += "（現在の連続クリア: %d回）" % int(get_persistent_flag("a5_streak", 0))
+		vb.add_child(make_label(status, 13, Color(0.65, 0.95, 0.85) if done else Color(0.7, 0.78, 0.85)))
+	var back := make_button("タイトルに戻る", 16)
+	back.pressed.connect(show_title)
+	overlay_box.add_child(back)
 
 # ---------------------------------------------------------------- アップデート確認
 func version_parts(v: String) -> Array:
@@ -673,6 +750,7 @@ func show_title() -> void:
 		asc_row.add_child(b)
 	overlay_box.add_child(make_label(ASC_DESC[selected_ascension], 14, Color(1.0, 0.85, 0.4)))
 	overlay_box.add_child(make_label("現在のバイク: %s" % bike_name(selected_bike), 15, Color(0.55, 0.9, 1.0)))
+	overlay_box.add_child(make_label("実績: %d / %d 解除" % [achievement_count(), ACHIEVEMENTS.size()], 14, Color(1.0, 0.85, 0.4)))
 	var menu_row := HBoxContainer.new()
 	menu_row.add_theme_constant_override("separation", 8)
 	overlay_box.add_child(menu_row)
@@ -687,6 +765,9 @@ func show_title() -> void:
 	var tut_btn := make_button("チュートリアル", 16)
 	tut_btn.pressed.connect(start_tutorial)
 	menu_row.add_child(tut_btn)
+	var ach_btn := make_button("実績", 16)
+	ach_btn.pressed.connect(show_achievements)
+	menu_row.add_child(ach_btn)
 	var saved := load_run_save()
 	if not saved.is_empty():
 		var resume_btn := make_button("つづきから（ステージ %d）" % int(saved["stage"]), 20)
@@ -694,6 +775,7 @@ func show_title() -> void:
 		overlay_box.add_child(resume_btn)
 		var new_btn := make_button("新規で始める（デッキ構築へ）", 17)
 		new_btn.pressed.connect(func() -> void:
+			reset_a5_streak()
 			clear_run_save()
 			show_deckbuild()
 		)
@@ -758,6 +840,12 @@ func effect_summary(id: String) -> String:
 		"slipbonus": "1枚ドロー（コンボ3以上で追加1枚）",
 		"vent": "速度10を放熱 → 温度-40（速度が足りなければ-20）",
 		"thermo": "速度 +(現在の温度÷2)",
+		"overclock": "次のカードの効果が2倍（使うたび発熱+10・ラン中永続）",
+		"pitload": "手札を全て山札に戻し4ドロー（山札15枚以下で使用可）",
+		"heatex": "温度と速度を入れ替え（速度100未満で使用可）",
+		"topcycle": "山札の上5枚を捨てて5ドロー",
+		"reboot": "使用済みを全て山札に戻し3ドロー（使うとこのカードは消去）",
+		"tradein": "手札1枚を選んで捨て、そのレア度でドロー（灰1/青2/黄3）",
 	}
 	if special_text.has(str(c["special"])):
 		return str(special_text[str(c["special"])])
@@ -780,7 +868,7 @@ func axis_tag(id: String) -> String:
 	var axes := {
 		"scrapyard": "スラグ軸", "junkpress": "スラグ軸", "recycle": "スラグ軸",
 		"nitro": "スラグ軸", "overheat": "スラグ軸", "scrap": "スラグ軸",
-		"burnout": "圧縮軸", "feather": "圧縮軸", "lastgear": "圧縮軸",
+		"burnout": "圧縮軸", "feather": "圧縮軸", "lastgear": "圧縮軸", "topcycle": "圧縮軸",
 		"spark": "量産軸", "massprod": "量産軸", "swarm": "量産軸",
 		"chain": "コンボ軸", "shiftup": "コンボ軸", "endless": "コンボ軸",
 		"redzone": "コンボ軸", "draft": "コンボ軸", "slip": "コンボ軸",
@@ -828,20 +916,20 @@ func show_deckbuild() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_row.add_child(scroll)
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 6)
+	list.add_theme_constant_override("separation", 4)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	var count_labels: Dictionary = {}
 	var row_panels: Dictionary = {}
 	var groups: Array = deckbuild_groups()
 	for g in groups:
-		var header := make_label(str(g[0]), 17, g[1])
+		var header := make_label(str(g[0]), 15, g[1])
 		list.add_child(header)
 		var ids: Array = g[2]
 		for id in ids:
 			var c: Dictionary = CARDS[id]
 			var panel := PanelContainer.new()
-			panel.add_theme_stylebox_override("panel", card_style(Color(0.09, 0.12, 0.17, 0.95), TIER_COLORS[card_tier(id)], 4))
+			panel.add_theme_stylebox_override("panel", build_card_style(Color(0.09, 0.12, 0.17, 0.95), TIER_COLORS[card_tier(id)]))
 			list.add_child(panel)
 			row_panels[id] = panel
 			var row := HBoxContainer.new()
@@ -851,12 +939,12 @@ func show_deckbuild() -> void:
 			var bst := StyleBoxFlat.new()
 			bst.bg_color = Color(0.85, 0.6, 0.1)
 			bst.set_corner_radius_all(6)
-			bst.content_margin_left = 9
-			bst.content_margin_right = 9
-			bst.content_margin_top = 3
-			bst.content_margin_bottom = 3
+			bst.content_margin_left = 7
+			bst.content_margin_right = 7
+			bst.content_margin_top = 2
+			bst.content_margin_bottom = 2
 			badge.add_theme_stylebox_override("panel", bst)
-			var bl := make_label(str(int(c["cost"]) * 2), 20, Color(0.08, 0.08, 0.1))
+			var bl := make_label(str(int(c["cost"]) * 2), 16, Color(0.08, 0.08, 0.1))
 			badge.add_child(bl)
 			row.add_child(badge)
 			var texts := VBoxContainer.new()
@@ -866,25 +954,25 @@ func show_deckbuild() -> void:
 			var title_row := HBoxContainer.new()
 			title_row.add_theme_constant_override("separation", 8)
 			texts.add_child(title_row)
-			title_row.add_child(make_label(str(c["name"]), 16, Color(0.96, 0.97, 1.0)))
+			title_row.add_child(make_label(str(c["name"]), 14, Color(0.96, 0.97, 1.0)))
 			var tag := axis_tag(id)
 			if tag != "":
-				title_row.add_child(make_label("【%s】" % tag, 13, Color(0.55, 0.9, 1.0)))
-			var eff := make_label(effect_summary(id), 14, Color(1.0, 0.85, 0.4))
+				title_row.add_child(make_label("【%s】" % tag, 11, Color(0.55, 0.9, 1.0)))
+			var eff := make_label(effect_summary(id), 12, Color(1.0, 0.85, 0.4))
 			texts.add_child(eff)
-			var desc := make_label(str(c["desc"]), 12, Color(0.78, 0.83, 0.9))
+			var desc := make_label(str(c["desc"]), 11, Color(0.78, 0.83, 0.9))
 			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			texts.add_child(desc)
 			var ctrls := HBoxContainer.new()
 			ctrls.add_theme_constant_override("separation", 6)
 			ctrls.alignment = BoxContainer.ALIGNMENT_CENTER
 			row.add_child(ctrls)
-			var minus := make_button("－", 16)
-			minus.custom_minimum_size = Vector2(38, 38)
-			var plus := make_button("＋", 16)
-			plus.custom_minimum_size = Vector2(38, 38)
-			var cl := make_label("", 17, Color(1.0, 0.85, 0.4))
-			cl.custom_minimum_size = Vector2(58, 0)
+			var minus := make_button("－", 14)
+			minus.custom_minimum_size = Vector2(30, 30)
+			var plus := make_button("＋", 14)
+			plus.custom_minimum_size = Vector2(30, 30)
+			var cl := make_label("", 15, Color(1.0, 0.85, 0.4))
+			cl.custom_minimum_size = Vector2(46, 0)
 			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			count_labels[id] = cl
 			minus.pressed.connect(func() -> void:
@@ -983,7 +1071,7 @@ func refresh_build(total_label: Label, count_labels: Dictionary, row_panels: Dic
 				(count_labels[id] as Label).text = "%d/%d" % [int(build_counts[id]), max_copies_for(id)]
 				var panel := row_panels[id] as PanelContainer
 				var bg := Color(0.13, 0.2, 0.28, 0.98) if int(build_counts[id]) > 0 else Color(0.09, 0.12, 0.17, 0.95)
-				panel.add_theme_stylebox_override("panel", card_style(bg, TIER_COLORS[tier], 4))
+				panel.add_theme_stylebox_override("panel", build_card_style(bg, TIER_COLORS[tier]))
 				if int(build_counts[id]) > 0:
 					lines.append("・%s ×%d" % [CARDS[id]["name"], int(build_counts[id])])
 	if lines.is_empty():
@@ -994,6 +1082,8 @@ func refresh_build(total_label: Label, count_labels: Dictionary, row_panels: Dic
 # ---------------------------------------------------------------- ラン開始
 func resume_run(saved: Dictionary) -> void:
 	tutorial_mode = false
+	overclock_heat_extra = 0
+	run_a5_counted = int(saved.get("stage", 1)) >= 9
 	run_bike = str(saved.get("bike", "lightning"))
 	selected_bike = run_bike
 	run_can_extra = bool(saved.get("can_extra", false))
@@ -1010,8 +1100,12 @@ func resume_run(saved: Dictionary) -> void:
 	start_stage()
 
 func start_run() -> void:
+	if run_active and not run_a5_counted:
+		reset_a5_streak()
 	run_active = true
 	tutorial_mode = false
+	overclock_heat_extra = 0
+	run_a5_counted = false
 	run_bike = selected_bike
 	run_can_extra = bool(get_persistent_flag("a5_cleared", false)) and selected_ascension >= 5
 	run_traits = roll_run_traits()
@@ -1073,6 +1167,8 @@ func start_stage() -> void:
 	stage_buff = 0
 	pending_discount = 0
 	pending_double = false
+	pending_double_all = false
+	pending_discard_pick = false
 	cards_played = 0
 	last_gain = 0
 	junk_generated = 0
@@ -1114,10 +1210,22 @@ func global_cost_mod() -> int:
 func effective_cost(id: String) -> int:
 	# 熱コスト: 基本はカードコスト×2。冷却カード以外は効果強化の分だけ追加で熱を持つ
 	var c: Dictionary = CARDS[id]
+	if str(c["special"]) == "overclock":
+		# オーバークロックは基本発熱3＋使用するたびラン中恒久的に+10
+		return maxi(0, 3 + overclock_heat_extra + global_cost_mod() * 2 - pending_discount * 2)
 	var heat := maxi(0, int(c["cost"]) * 2 + global_cost_mod() * 2 - pending_discount * 2)
 	if int(c.get("cool", 0)) == 0:
 		heat += total_buff()
 	return heat
+
+# 使用条件のあるカードの判定（条件を満たさない間は使えない）
+func card_usable(id: String) -> bool:
+	match str(CARDS[id]["special"]):
+		"pitload":
+			return draw_pile.size() <= 15
+		"heatex":
+			return speed < 100
+	return true
 
 # ---------------------------------------------------------------- バトル表示
 func refresh_battle() -> void:
@@ -1143,9 +1251,11 @@ func refresh_battle() -> void:
 			temp_fill.bg_color = Color(0.35, 0.8, 0.45)
 	speed_label.text = "速度 %d" % speed
 	target_label.text = "目標 %d（あと %d）" % [target, maxi(0, target - speed)]
-	info_label.text = "【目標】速度 %d 到達で突破\n現在速度: %d\nエンジン温度: %d/%d（100でオーバーヒート: 速度半分）\nコンボ: %d連%s\n効果強化: +%d\n山札: %d枚 / 使用済み: %d枚\nスラグ総数: %d枚 / 0コスト使用: %d枚\nデッキ残り（ラン全体）: %d枚\nアセンション: A%d\nバイク: %s\nステージ特性: %s" % [target, speed, temperature, TEMP_MAX, cards_played, (" / 次の速度増加2倍" if pending_double else ""), total_buff(), draw_pile.size(), played_pile.size(), slug_count(), zero_played, run_deck.size(), selected_ascension, bike_name(run_bike), trait_names_text()]
+	info_label.text = "【目標】速度 %d 到達で突破\n現在速度: %d\nエンジン温度: %d/%d（100でオーバーヒート: 速度半分）\nコンボ: %d連%s\n効果強化: +%d\n山札: %d枚 / 使用済み: %d枚\nスラグ総数: %d枚 / 0コスト使用: %d枚\nデッキ残り（ラン全体）: %d枚\nアセンション: A%d\nバイク: %s\nステージ特性: %s" % [target, speed, temperature, TEMP_MAX, cards_played, (" / 次のカードの効果2倍" if pending_double_all else (" / 次の速度増加2倍" if pending_double else "")), total_buff(), draw_pile.size(), played_pile.size(), slug_count(), zero_played, run_deck.size(), selected_ascension, bike_name(run_bike), trait_names_text()]
 	if tutorial_mode:
 		info_label.text = "【チュートリアル】ステップ%d/5 ― %s\n" % [mini(tutorial_step + 1, 5), TUTORIAL_HINTS[mini(tutorial_step, 4)]] + info_label.text
+	if pending_discard_pick:
+		info_label.text = "【トレードイン】捨てる手札をクリックで選んでください（灰→1ドロー / 青→2ドロー / 黄→3ドロー）\n" + info_label.text
 	for c in hand_box.get_children():
 		c.queue_free()
 	for i in hand.size():
@@ -1186,6 +1296,19 @@ func preview_gain(id: String) -> String:
 		"thermo":
 			return str(temperature / 2)
 	return str(int(CARDS[id]["gain"]))
+
+# デッキ構築画面のカード行用（小型）スタイル
+func build_card_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.set_corner_radius_all(7)
+	st.set_border_width_all(3)
+	st.border_color = border
+	st.content_margin_left = 8
+	st.content_margin_right = 8
+	st.content_margin_top = 5
+	st.content_margin_bottom = 5
+	return st
 
 func card_style(bg: Color, border: Color, width: int) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
@@ -1265,6 +1388,17 @@ func make_card_button(idx: int, id: String) -> Control:
 		sub_lines.append("スラグ +%d" % int(c["junk_add"]))
 	if int(c.get("cool", 0)) > 0:
 		sub_lines.append("冷却 -%d" % int(c["cool"]))
+	match str(c["special"]):
+		"tradein":
+			sub_lines.append("手札1枚を選んで捨て→そのレア度でドロー")
+		"pitload":
+			sub_lines.append("山札15枚以下の時だけ使用可（現在 %d枚）" % draw_pile.size())
+		"heatex":
+			sub_lines.append("速度100未満の時だけ使用可")
+		"overclock":
+			sub_lines.append("次のカードの効果2倍 / 発熱累計+%d" % overclock_heat_extra)
+		"reboot":
+			sub_lines.append("使うとこのカードは消去される")
 	if not sub_lines.is_empty():
 		var sl := make_label(" / ".join(sub_lines), 15, Color(0.55, 0.9, 1.0))
 		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1279,8 +1413,26 @@ func make_card_button(idx: int, id: String) -> Control:
 	desc_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(desc_label)
 	b.disabled = false
-	b.pressed.connect(func() -> void: play_card(idx))
+	b.pressed.connect(func() -> void:
+		if pending_discard_pick:
+			pick_discard(idx)
+		else:
+			play_card(idx))
 	return b
+
+# トレードイン等で捨てる手札をクリックで選んだときの処理
+func pick_discard(idx: int) -> void:
+	if not pending_discard_pick or idx < 0 or idx >= hand.size():
+		return
+	pending_discard_pick = false
+	var id: String = hand[idx]
+	hand.remove_at(idx)
+	played_pile.append(id)
+	var draw_n: int = [1, 2, 3][card_tier(id)]
+	for d in draw_n:
+		draw_card()
+	add_log("トレードイン: %s を捨てて %d枚ドロー" % [CARDS[id]["name"], draw_n])
+	refresh_battle()
 
 # ---------------------------------------------------------------- カード使用
 func slug_count() -> int:
@@ -1299,15 +1451,23 @@ func slug_count() -> int:
 func play_card(idx: int) -> void:
 	if idx < 0 or idx >= hand.size():
 		return
+	if pending_discard_pick:
+		add_log("先に捨てるカードをクリックで選んでください")
+		return
 	var id: String = hand[idx]
 	if tutorial_mode:
 		var expected: String = TUTORIAL_SEQ[mini(tutorial_step, TUTORIAL_SEQ.size() - 1)]
 		if id != expected:
 			add_log("チュートリアル: まずは「%s」を使おう" % CARDS[expected]["name"])
 			return
+	if not card_usable(id):
+		add_log("「%s」は今は使えない（使用条件を満たしていない）" % CARDS[id]["name"])
+		return
 	var c: Dictionary = CARDS[id]
 	var heat := effective_cost(id)
 	var prev_last_gain := last_gain
+	var doubling_all := pending_double_all
+	pending_double_all = false
 	pending_discount = 0
 	temperature += heat
 	if has_trait("heat"):
@@ -1379,10 +1539,10 @@ func play_card(idx: int) -> void:
 		if has_trait("wind"):
 			buff_part = buff_part / 2
 		eff_gain = gain + buff_part
-		if pending_double:
+		if pending_double or doubling_all:
 			eff_gain *= 2
 			pending_double = false
-			add_log("ツインターボ: 速度増加2倍！")
+			add_log("オーバークロック: 効果2倍！" if doubling_all else "ツインターボ: 速度増加2倍！")
 		if run_bike == "flame":
 			var fm := bike_gain_mult()
 			if fm != 1.0:
@@ -1391,12 +1551,49 @@ func play_card(idx: int) -> void:
 		speed += eff_gain
 	last_gain = eff_gain
 	if int(c["buff"]) > 0:
-		stage_buff += int(c["buff"])
+		stage_buff += int(c["buff"]) * (2 if doubling_all else 1)
 	match c["special"]:
 		"discount1":
 			pending_discount = 1
 		"discount2":
 			pending_discount = 2
+		"overclock":
+			pending_double_all = true
+			overclock_heat_extra += 10
+			add_log("オーバークロック: 次のカードの効果が2倍に（発熱コスト累計+%d）" % overclock_heat_extra)
+		"pitload":
+			var returned := hand.size()
+			while not hand.is_empty():
+				draw_pile.append(hand.pop_back())
+			draw_pile.shuffle()
+			add_log("ピットリロード: 手札 %d枚を山札に戻してシャッフル" % returned)
+		"heatex":
+			var old_speed := speed
+			speed = temperature
+			temperature = old_speed
+			add_log("ヒートエクスチェンジ: 温度と速度を入れ替えた（速度 %d / 温度 %d）" % [speed, temperature])
+		"topcycle":
+			var discarded := 0
+			for t in 5:
+				if not draw_pile.is_empty():
+					played_pile.append(draw_pile.pop_back())
+					discarded += 1
+			add_log("トップサイクル: 山札の上から %d枚を捨てた" % discarded)
+		"reboot":
+			var back_n := played_pile.size()
+			for pid in played_pile:
+				draw_pile.append(pid)
+			played_pile.clear()
+			draw_pile.erase(id)
+			draw_pile.shuffle()
+			run_deck.erase(id)
+			add_log("リブートドライブ: 使用済み %d枚を山札に戻した。このカードは消去された" % back_n)
+		"tradein":
+			if hand.is_empty():
+				add_log("トレードイン: 捨てる手札がない")
+			else:
+				pending_discard_pick = true
+				add_log("トレードイン: 捨てるカードをクリックで選んでください")
 		"burnout":
 			for b in 2:
 				if not draw_pile.is_empty():
@@ -1421,6 +1618,8 @@ func play_card(idx: int) -> void:
 		draw_n += 1
 	if c["special"] == "twin":
 		pending_double = true
+	if doubling_all and draw_n > 0:
+		draw_n *= 2
 	for d in draw_n:
 		draw_card()
 	var cool_amount := int(c.get("cool", 0))
@@ -1431,6 +1630,8 @@ func play_card(idx: int) -> void:
 			add_log("放熱フィン: 速度10を放熱に回した")
 		else:
 			cool_amount = 20
+	if doubling_all and cool_amount > 0:
+		cool_amount *= 2
 	if cool_amount > 0 and run_bike == "frost":
 		cool_amount = int(round(float(cool_amount) * 1.5))
 	if cool_amount > 0:
@@ -1468,6 +1669,9 @@ func _on_turn_end_pressed() -> void:
 		tutorial_mode = false
 		show_title()
 		return
+	if pending_discard_pick:
+		add_log("先に捨てるカードをクリックで選んでください")
+		return
 	show_game_over("速度が尽きたか、使えるカードがなくなった。嵐に飲まれた…")
 
 # ---------------------------------------------------------------- ステージクリア後
@@ -1478,9 +1682,12 @@ func on_stage_clear() -> void:
 		return
 	if stage == 9:
 		set_persistent_flag("holy_unlocked", true)
+		unlock_achievement("stage9")
 		show_game_clear()
 		return
 	if stage >= 8:
+		if selected_ascension >= 5:
+			record_a5_clear()
 		if run_can_extra and selected_ascension >= 5:
 			show_extra_intro()
 			return
@@ -1613,6 +1820,8 @@ func show_route_choice() -> void:
 
 # ---------------------------------------------------------------- 終了画面
 func show_game_over(reason: String) -> void:
+	if not run_a5_counted:
+		reset_a5_streak()
 	clear_run_save()
 	event_shell("GAME OVER ― ステージ%dで力尽きた" % stage, Color(1.0, 0.55, 0.5))
 	overlay_box.add_child(make_label(reason, 16))
@@ -1626,6 +1835,10 @@ func show_game_clear() -> void:
 	set_persistent_flag("ascension_%d_cleared" % selected_ascension, true)
 	if selected_ascension >= 5:
 		set_persistent_flag("a5_cleared", true)
+	if selected_ascension == 0:
+		unlock_achievement("a0")
+	if selected_ascension < 5:
+		reset_a5_streak()
 	event_shell("GAME CLEAR ― 天災を抜けた！", Color(0.65, 0.95, 0.85))
 	set_bg("bg1")
 	var msg := "8ステージ全てを突破。アセンション A%d クリア！" % selected_ascension
@@ -1635,6 +1848,9 @@ func show_game_clear() -> void:
 		unlocked_ascension += 1
 		store_save()
 		msg += "\nアセンション A%d が解放されました。次は更なる嵐へ。" % unlocked_ascension
+	if not ach_toast_lines.is_empty():
+		msg += "\n【実績解除】%s" % " / ".join(ach_toast_lines)
+		ach_toast_lines.clear()
 	overlay_box.add_child(make_label(msg, 17))
 	var b := make_button("タイトルに戻る", 18)
 	b.pressed.connect(show_title)
@@ -1742,11 +1958,11 @@ func trait_names_text() -> String:
 # ---------------------------------------------------------------- デッキ構築のグループ表示
 func card_role(id: String) -> String:
 	var c: Dictionary = CARDS[id]
-	if int(c["draw"]) > 0 or str(c["special"]) in ["slipbonus", "endless", "purge"]:
+	if int(c["draw"]) > 0 or str(c["special"]) in ["slipbonus", "endless", "purge", "tradein"]:
 		return "draw"
 	if int(c.get("cool", 0)) > 0 or str(c["special"]) == "vent":
 		return "cool"
-	if int(c["buff"]) > 0 or str(c["special"]) == "twin":
+	if int(c["buff"]) > 0 or str(c["special"]) in ["twin", "overclock"]:
 		return "buff"
 	if str(c["special"]) in ["chain", "shiftup", "redzone", "draft"]:
 		return "combo"
@@ -1794,7 +2010,7 @@ func show_howto() -> void:
 	clear_overlay()
 	overlay_box.custom_minimum_size = Vector2(680, 0)
 	overlay_box.add_child(make_label("遊び方", 26, Color(0.65, 0.95, 0.85)))
-	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。スリップストリーム等の追加ドローもコンボが条件。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・コンボ軸を意識すると組みやすい。表示の切り替え（強さ順／役割別／軸別）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。"
+	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。スリップストリーム等の追加ドローもコンボが条件。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・コンボ軸を意識すると組みやすい。表示の切り替え（強さ順／役割別／軸別）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。\n\n【実績】A0クリア、A5クリア、隠しステージ9クリア、A5の2回連続クリアで実績が解除される。タイトルの「実績」ボタンで確認でき、解除状況はセーブデータに残る。A5の連続クリア記録は、A5クリアを挟まない敗北やラン破棄で0に戻る。"
 	var l := make_label(text, 15)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overlay_box.add_child(l)
@@ -1820,6 +2036,9 @@ func start_tutorial() -> void:
 	perm_buff = 0
 	pending_discount = 0
 	pending_double = false
+	pending_double_all = false
+	pending_discard_pick = false
+	overclock_heat_extra = 0
 	cards_played = 0
 	last_gain = 0
 	junk_generated = 0
@@ -1850,7 +2069,11 @@ func show_tutorial_clear() -> void:
 # ---------------------------------------------------------------- 隠しステージ9
 func show_extra_intro() -> void:
 	event_shell("―― 嵐の先に、まだ何かいる ――", Color(1.0, 0.85, 0.4))
-	overlay_box.add_child(make_label("ステージ8を突破した先に、隠しステージ9「天災の真核」が姿を現した。\n基礎目標350・開始温度+10・スラグ混入の超高難易度。クリアすれば隠しバイク「ホーリーバイク」が解放される。", 16))
+	var intro_text := "ステージ8を突破した先に、隠しステージ9「天災の真核」が姿を現した。\n基礎目標350・開始温度+10・スラグ混入の超高難易度。クリアすれば隠しバイク「ホーリーバイク」が解放される。"
+	if not ach_toast_lines.is_empty():
+		intro_text += "\n【実績解除】%s" % " / ".join(ach_toast_lines)
+		ach_toast_lines.clear()
+	overlay_box.add_child(make_label(intro_text, 16))
 	var b := make_button("ステージ9へ突入する", 19)
 	b.pressed.connect(func() -> void:
 		stage = 9
