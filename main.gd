@@ -3,7 +3,7 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.0"
+const VERSION := "1.2.1"
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
 const HAND_SIZE := 5
@@ -172,6 +172,7 @@ var next_temp_bonus := 0               # イベントによる次ステージ開
 var selected_bike := "lightning"       # タイトル/構築で選択中のバイク
 var run_bike := "lightning"            # 現在のランで使用中のバイク
 var run_can_extra := false             # このランで隠しステージ9に突入できるか
+var run_traits: Dictionary = {}        # このランのステージ3〜6の特性割り当て {"3": "heat", ...}（ラン開始時にシャッフル）
 var bike_return := "title"             # バイク選択画面の戻り先
 var build_group_mode := 0              # デッキ構築のグループ表示 (0=強さ順 1=役割別 2=軸別)
 var tutorial_mode := false
@@ -616,6 +617,7 @@ func save_run() -> void:
 		cfg.set_value("run", "perm_buff", perm_buff)
 		cfg.set_value("run", "bike", run_bike)
 		cfg.set_value("run", "can_extra", run_can_extra)
+		cfg.set_value("run", "traits", run_traits)
 		cfg.set_value("run", "deck", run_deck.duplicate())
 	cfg.save(SAVE_PATH)
 
@@ -628,6 +630,11 @@ func load_run_save() -> Dictionary:
 	var deck: Array = []
 	for id in cfg.get_value("run", "deck", []):
 		deck.append(str(id))
+	var traits: Dictionary = {}
+	var raw_traits: Variant = cfg.get_value("run", "traits", {})
+	if typeof(raw_traits) == TYPE_DICTIONARY:
+		for k in raw_traits:
+			traits[str(k)] = str(raw_traits[k])
 	return {
 		"stage": int(cfg.get_value("run", "stage", 1)),
 		"ascension": int(cfg.get_value("run", "ascension", 0)),
@@ -635,6 +642,7 @@ func load_run_save() -> Dictionary:
 		"perm_buff": int(cfg.get_value("run", "perm_buff", 0)),
 		"bike": str(cfg.get_value("run", "bike", "lightning")),
 		"can_extra": bool(cfg.get_value("run", "can_extra", false)),
+		"traits": traits,
 		"deck": deck,
 	}
 
@@ -984,6 +992,7 @@ func resume_run(saved: Dictionary) -> void:
 	run_bike = str(saved.get("bike", "lightning"))
 	selected_bike = run_bike
 	run_can_extra = bool(saved.get("can_extra", false))
+	run_traits = saved.get("traits", {})
 	selected_ascension = int(saved["ascension"])
 	route = str(saved["route"])
 	perm_buff = int(saved["perm_buff"])
@@ -1000,6 +1009,7 @@ func start_run() -> void:
 	tutorial_mode = false
 	run_bike = selected_bike
 	run_can_extra = bool(get_persistent_flag("a5_cleared", false)) and selected_ascension >= 5
+	run_traits = roll_run_traits()
 	run_deck.clear()
 	for id in POOL:
 		for i in int(build_counts[id]):
@@ -1584,13 +1594,13 @@ func show_bad_event() -> void:
 func show_route_choice() -> void:
 	event_shell("ルート選択 ― ステージ3〜6の進路", Color(0.65, 0.95, 0.85))
 	overlay_box.add_child(make_label("分岐はここだけ。選んだルートでステージ3〜6が決まります。", 15))
-	var a := make_button("ルートA: 山岳ルート ― 目標速度+5%。特性: 強風/悪路/強風/高温", 15)
+	var a := make_button("ルートA: 山岳ルート ― 目標速度+5%。特性: %s" % run_trait_sequence_text(), 15)
 	a.pressed.connect(func() -> void:
 		route = "a"
 		stage = 3
 		start_stage())
 	overlay_box.add_child(a)
-	var b := make_button("ルートB: 旧市街ルート ― 目標速度-3%、不利イベント重め。特性: 悪路/高温/強風/長距離", 15)
+	var b := make_button("ルートB: 旧市街ルート ― 目標速度-3%、不利イベント重め。特性: %s" % run_trait_sequence_text(), 15)
 	b.pressed.connect(func() -> void:
 		route = "b"
 		stage = 3
@@ -1686,7 +1696,34 @@ func show_bike_select() -> void:
 	overlay_box.add_child(back)
 
 # ---------------------------------------------------------------- ステージ特性
+# ラン開始時に4種の特性をシャッフルし、ステージ3〜6へ1つずつ割り当てる
+func roll_run_traits() -> Dictionary:
+	var traits: Array = ["heat", "road", "wind", "long"]
+	# Fisher-Yates シャッフル（_ready で randomize 済みの rng を使用）
+	for i in range(traits.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: Variant = traits[i]
+		traits[i] = traits[j]
+		traits[j] = tmp
+	var result: Dictionary = {}
+	for i in 4:
+		result[str(3 + i)] = str(traits[i])
+	return result
+
+# ルート選択画面用: このランのステージ3〜6の特性名を順に並べる
+func run_trait_sequence_text() -> String:
+	var names: Array = []
+	for n in [3, 4, 5, 6]:
+		var t: String = str(run_traits.get(str(n), ""))
+		names.append(str(TRAITS[t]["name"]) if t != "" else "？")
+	return "/".join(names)
+
 func stage_traits() -> Array:
+	if stage >= 3 and stage <= 6 and not run_traits.is_empty():
+		var t: String = str(run_traits.get(str(stage), ""))
+		if t != "":
+			return [t]
+	# 旧セーブ（割り当てなし）やステージ1・2・7・8・9は固定の割り当て
 	return STAGE_TRAITS.get(stage_key(), [])
 
 func has_trait(t: String) -> bool:
@@ -1753,7 +1790,7 @@ func show_howto() -> void:
 	clear_overlay()
 	overlay_box.custom_minimum_size = Vector2(680, 0)
 	overlay_box.add_child(make_label("遊び方", 26, Color(0.65, 0.95, 0.85)))
-	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。スリップストリーム等の追加ドローもコンボが条件。\n\n【デッキ構築】同名は3枚まで（黄色枠の強いカードは1枚まで）。スラグ軸・圧縮軸・量産軸・コンボ軸を意識すると組みやすい。表示の切り替え（強さ順／役割別／軸別）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。"
+	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。スリップストリーム等の追加ドローもコンボが条件。\n\n【デッキ構築】同名は3枚まで（黄色枠の強いカードは1枚まで）。スラグ軸・圧縮軸・量産軸・コンボ軸を意識すると組みやすい。表示の切り替え（強さ順／役割別／軸別）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。"
 	var l := make_label(text, 15)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overlay_box.add_child(l)
