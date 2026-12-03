@@ -3,7 +3,7 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.4"
+const VERSION := "1.2.5"
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
 const HAND_SIZE := 5
@@ -13,6 +13,8 @@ const TIER_WEAK: Array = ["accel", "slip", "pit", "tune", "slug", "spark", "feat
 const TIER_STRONG: Array = ["nitro", "overheat", "allout", "twin", "redzone", "gamble", "recycle", "lastgear", "watercool", "pitload", "heatex"]
 const TIER_NAMES: Array = ["弱", "普通", "強"]
 const TIER_COLORS: Array = [Color(0.62, 0.62, 0.66), Color(0.4, 0.62, 1.0), Color(1.0, 0.84, 0.3)]
+const BRASS := Color(0.72, 0.55, 0.25)
+const GOLD := Color(1.0, 0.85, 0.4)
 
 # ---------------------------------------------------------------- カード定義
 # gain: 基本の速度増加 / draw: ドロー枚数 / buff: このステージ中の効果強化
@@ -193,7 +195,7 @@ var run_bike := "lightning"            # 現在のランで使用中のバイク
 var run_can_extra := false             # このランで隠しステージ9に突入できるか
 var run_traits: Dictionary = {}        # このランのステージ3〜6の特性割り当て {"3": "heat", ...}（ラン開始時にシャッフル）
 var bike_return := "title"             # バイク選択画面の戻り先
-var build_group_mode := 0              # デッキ構築のグループ表示 (0=強さ順 1=役割別 2=軸別)
+var build_group_mode := 0              # デッキ構築の表示 (0=おすすめ順 1=役割別 2=軸別 3=強さ順 4=発熱が低い順 5=発熱が高い順 6=名前順)
 var tutorial_mode := false
 var tutorial_step := 0
 var log_lines: Array = []
@@ -201,7 +203,21 @@ var log_lines: Array = []
 # ---------------------------------------------------------------- UI参照
 var bg_rect: TextureRect
 var battle_ui: Control
-var hand_box: HBoxContainer
+var hand_area: Control
+var drop_zone: PanelContainer
+var prev_hand_count := 0
+var drag_idx := -1
+var drag_btn: Button = null
+var drag_start := Vector2.ZERO
+var dragging := false
+var drag_ghost: Control = null
+var drag_btn_mod := Color(1, 1, 1, 1)
+var build_total_label: Label = null
+var build_count_labels: Dictionary = {}
+var build_faces: Dictionary = {}
+var build_deck_label: Label = null
+var build_start_btn: Button = null
+var build_collapsed: Dictionary = {}
 var speed_label: Label
 var target_label: Label
 var gauge: ProgressBar
@@ -382,17 +398,38 @@ func make_button(text: String, size: int = 16) -> Button:
 	b.text = text
 	b.add_theme_font_size_override("font_size", size)
 	b.custom_minimum_size = Vector2(0, 40)
+	b.add_theme_color_override("font_color", Color(0.92, 0.94, 0.97))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.8))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.9, 0.6))
+	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.48, 0.55))
+	b.add_theme_stylebox_override("normal", btn_style(Color(0.10, 0.12, 0.17, 0.97)))
+	b.add_theme_stylebox_override("hover", btn_style(Color(0.18, 0.22, 0.30, 0.97)))
+	b.add_theme_stylebox_override("pressed", btn_style(Color(0.06, 0.08, 0.12, 0.97)))
+	b.add_theme_stylebox_override("disabled", btn_style(Color(0.07, 0.08, 0.10, 0.9)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	return b
+
+func btn_style(bg: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(8)
+	s.border_color = Color(0.72, 0.55, 0.25, 0.9)
+	s.set_border_width_all(1)
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	return s
 
 func panel_style(bg: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
-	s.corner_radius_top_left = 8
-	s.corner_radius_top_right = 8
-	s.corner_radius_bottom_left = 8
-	s.corner_radius_bottom_right = 8
-	s.border_color = Color(0.35, 0.75, 0.65)
-	s.set_border_width_all(1)
+	s.corner_radius_top_left = 10
+	s.corner_radius_top_right = 10
+	s.corner_radius_bottom_left = 10
+	s.corner_radius_bottom_right = 10
+	s.border_color = Color(0.72, 0.55, 0.25)
+	s.set_border_width_all(2)
 	s.content_margin_left = 12
 	s.content_margin_right = 12
 	s.content_margin_top = 10
@@ -480,13 +517,13 @@ func build_ui() -> void:
 	# 右: 目標パネルとログ
 	var right := VBoxContainer.new()
 	right.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	right.offset_left = -330; right.offset_top = -190; right.offset_right = -14; right.offset_bottom = 120
+	right.offset_left = -330; right.offset_top = -282; right.offset_right = -14; right.offset_bottom = 252
 	right.add_theme_constant_override("separation", 8)
 	battle_ui.add_child(right)
 	var info_panel := PanelContainer.new()
 	info_panel.add_theme_stylebox_override("panel", panel_style(Color(0.07, 0.1, 0.14, 0.88)))
 	right.add_child(info_panel)
-	info_label = make_label("", 17)
+	info_label = make_label("", 15)
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_panel.add_child(info_label)
 	var log_panel := PanelContainer.new()
@@ -495,8 +532,9 @@ func build_ui() -> void:
 	log_label = RichTextLabel.new()
 	log_label.custom_minimum_size = Vector2(300, 150)
 	log_label.scroll_active = true
-	log_label.bbcode_enabled = false
+	log_label.bbcode_enabled = true
 	log_label.add_theme_font_size_override("normal_font_size", 14)
+	log_label.add_theme_font_size_override("bold_font_size", 14)
 	log_label.add_theme_color_override("default_color", Color(0.85, 0.9, 0.95))
 	log_panel.add_child(log_label)
 	end_turn_btn = make_button("ターンエンド（走行終了）", 18)
@@ -504,20 +542,34 @@ func build_ui() -> void:
 	end_turn_btn.pressed.connect(_on_turn_end_pressed)
 	right.add_child(end_turn_btn)
 
-	# 下部: 手札
+	# 下部: 手札（扇形レイアウト用エリア）
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_left = 8; bottom.offset_top = -262; bottom.offset_right = -8; bottom.offset_bottom = -8
+	bottom.offset_left = 8; bottom.offset_top = -262; bottom.offset_right = -346; bottom.offset_bottom = -8
 	bottom.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.07, 0.1, 0.9)))
 	battle_ui.add_child(bottom)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bottom.add_child(scroll)
-	hand_box = HBoxContainer.new()
-	hand_box.add_theme_constant_override("separation", 10)
-	hand_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	scroll.add_child(hand_box)
+	hand_area = Control.new()
+	hand_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(hand_area)
+
+	# 中央: ドラッグでカードを離すドロップ枠（ドラッグ中だけ表示）
+	drop_zone = PanelContainer.new()
+	drop_zone.set_anchors_preset(Control.PRESET_CENTER)
+	drop_zone.offset_left = -190; drop_zone.offset_top = -150; drop_zone.offset_right = 190; drop_zone.offset_bottom = 10
+	drop_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dz := StyleBoxFlat.new()
+	dz.bg_color = Color(0.05, 0.08, 0.12, 0.55)
+	dz.border_color = Color(0.72, 0.55, 0.25)
+	dz.set_border_width_all(3)
+	dz.set_corner_radius_all(14)
+	drop_zone.add_theme_stylebox_override("panel", dz)
+	var dz_label := make_label("ここに離して使用", 24, Color(1.0, 0.85, 0.4))
+	dz_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dz_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dz_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drop_zone.add_child(dz_label)
+	drop_zone.visible = false
+	battle_ui.add_child(drop_zone)
 
 	# エフェクト: 熱のグロー
 	fx_glow = ColorRect.new()
@@ -583,11 +635,17 @@ func stage_key() -> String:
 		return "%d%s" % [stage, route]
 	return str(stage)
 
-func add_log(text: String) -> void:
-	log_lines.append(text)
+func add_log(text: String, important: bool = false) -> void:
+	log_lines.append({"t": text, "imp": important})
 	if log_lines.size() > 40:
 		log_lines.pop_front()
-	log_label.text = "\n".join(log_lines)
+	var parts: Array = []
+	for e in log_lines:
+		if bool(e["imp"]):
+			parts.append("[color=#ffd968][b]%s[/b][/color]" % str(e["t"]))
+		else:
+			parts.append("[color=#98a2b3]%s[/color]" % str(e["t"]))
+	log_label.text = "\n".join(parts)
 
 # ---------------------------------------------------------------- タイトル
 func _process(delta: float) -> void:
@@ -638,6 +696,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			show_pause()
 
 func show_pause() -> void:
+	if drag_btn != null:
+		cancel_drag_visual(drag_btn)
+		drag_btn = null
+		dragging = false
 	if pause_layer == null:
 		pause_layer = CanvasLayer.new()
 		pause_layer.layer = 10
@@ -651,7 +713,7 @@ func show_pause() -> void:
 		panel.custom_minimum_size = Vector2(360, 0)
 		var st := StyleBoxFlat.new()
 		st.bg_color = Color(0.07, 0.1, 0.14, 0.97)
-		st.border_color = Color(0.45, 0.85, 0.75)
+		st.border_color = Color(0.72, 0.55, 0.25)
 		st.set_border_width_all(2)
 		st.set_corner_radius_all(10)
 		st.content_margin_left = 24
@@ -733,11 +795,28 @@ func show_title() -> void:
 	overlay.visible = true
 	set_bg("bg8")
 	clear_overlay()
-	overlay_box.add_child(make_label("ライトニングバイク", 44, Color(0.65, 0.95, 0.85)))
-	overlay_box.add_child(make_label("バージョン %s" % VERSION, 13, Color(0.7, 0.8, 0.85)))
-	overlay_box.add_child(make_label("デッキ構築型ローグライク ― 天災から逃げ切れ。", 16))
+	overlay_box.custom_minimum_size = Vector2(680, 0)
+	var hero_center := CenterContainer.new()
+	overlay_box.add_child(hero_center)
+	var hero := TextureRect.new()
+	hero.texture = load("res://assets/riding.png")
+	hero.custom_minimum_size = Vector2(170, 170)
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	hero.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hero_center.add_child(hero)
+	var title_label := make_label("ライトニングバイク", 46, Color(1.0, 0.85, 0.4))
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_box.add_child(title_label)
+	var ver_label := make_label("バージョン %s" % VERSION, 13, Color(0.7, 0.8, 0.85))
+	ver_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_box.add_child(ver_label)
+	var sub_label := make_label("デッキ構築型ローグライク ― 天災から逃げ切れ。", 16)
+	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_box.add_child(sub_label)
 	var asc_row := HBoxContainer.new()
 	asc_row.add_theme_constant_override("separation", 8)
+	asc_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	overlay_box.add_child(asc_row)
 	asc_row.add_child(make_label("難易度（アセンション）:", 16))
 	for lv in range(0, unlocked_ascension + 1):
@@ -748,11 +827,36 @@ func show_title() -> void:
 			selected_ascension = lv
 			show_title())
 		asc_row.add_child(b)
-	overlay_box.add_child(make_label(ASC_DESC[selected_ascension], 14, Color(1.0, 0.85, 0.4)))
-	overlay_box.add_child(make_label("現在のバイク: %s" % bike_name(selected_bike), 15, Color(0.55, 0.9, 1.0)))
-	overlay_box.add_child(make_label("実績: %d / %d 解除" % [achievement_count(), ACHIEVEMENTS.size()], 14, Color(1.0, 0.85, 0.4)))
+	var asc_desc_label := make_label(ASC_DESC[selected_ascension], 14, Color(1.0, 0.85, 0.4))
+	asc_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_box.add_child(asc_desc_label)
+	var bike_label := make_label("現在のバイク: %s" % bike_name(selected_bike), 15, Color(0.55, 0.9, 1.0))
+	bike_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_box.add_child(bike_label)
+	var ach_label := make_label("実績: %d / %d 解除" % [achievement_count(), ACHIEVEMENTS.size()], 14, Color(1.0, 0.85, 0.4))
+	ach_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_box.add_child(ach_label)
+	var saved := load_run_save()
+	if not saved.is_empty():
+		var resume_btn := make_button("つづきから（ステージ %d）" % int(saved["stage"]), 21)
+		resume_btn.custom_minimum_size = Vector2(0, 54)
+		resume_btn.pressed.connect(func() -> void: resume_run(saved))
+		overlay_box.add_child(resume_btn)
+		var new_btn := make_button("新規で始める（デッキ構築へ）", 17)
+		new_btn.pressed.connect(func() -> void:
+			reset_a5_streak()
+			clear_run_save()
+			show_deckbuild()
+		)
+		overlay_box.add_child(new_btn)
+	else:
+		var start := make_button("出走する（デッキ構築へ）", 21)
+		start.custom_minimum_size = Vector2(0, 54)
+		start.pressed.connect(show_deckbuild)
+		overlay_box.add_child(start)
 	var menu_row := HBoxContainer.new()
 	menu_row.add_theme_constant_override("separation", 8)
+	menu_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	overlay_box.add_child(menu_row)
 	var bike_btn := make_button("バイク選択", 16)
 	bike_btn.pressed.connect(func() -> void:
@@ -768,23 +872,8 @@ func show_title() -> void:
 	var ach_btn := make_button("実績", 16)
 	ach_btn.pressed.connect(show_achievements)
 	menu_row.add_child(ach_btn)
-	var saved := load_run_save()
-	if not saved.is_empty():
-		var resume_btn := make_button("つづきから（ステージ %d）" % int(saved["stage"]), 20)
-		resume_btn.pressed.connect(func() -> void: resume_run(saved))
-		overlay_box.add_child(resume_btn)
-		var new_btn := make_button("新規で始める（デッキ構築へ）", 17)
-		new_btn.pressed.connect(func() -> void:
-			reset_a5_streak()
-			clear_run_save()
-			show_deckbuild()
-		)
-		overlay_box.add_child(new_btn)
-	else:
-		var start := make_button("デッキ構築へ", 20)
-		start.pressed.connect(show_deckbuild)
-		overlay_box.add_child(start)
 	update_notice_label = make_label("", 15, Color(1.0, 0.85, 0.4))
+	update_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overlay_box.add_child(update_notice_label)
 	update_button = make_button("最新版のダウンロードページを開く", 15)
 	update_button.visible = false
@@ -792,7 +881,9 @@ func show_title() -> void:
 	overlay_box.add_child(update_button)
 	refresh_update_notice()
 	check_for_update()
-	overlay_box.add_child(make_label("解放済みアセンション: A%d / A5　クリアすると次の難易度が解放されます" % unlocked_ascension, 13, Color(0.7, 0.8, 0.85)))
+	var unlock_label := make_label("解放済みアセンション: A%d / A5　クリアすると次の難易度が解放されます" % unlocked_ascension, 13, Color(0.7, 0.8, 0.85))
+	unlock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overlay_box.add_child(unlock_label)
 
 # ---------------------------------------------------------------- デッキ構築
 func build_total() -> int:
@@ -890,15 +981,15 @@ func show_deckbuild() -> void:
 		bike_return = "deckbuild"
 		show_bike_select())
 	bike_row.add_child(bike_change)
-	var total_label := make_label("", 19, Color(1.0, 0.85, 0.4))
-	overlay_box.add_child(total_label)
+	build_total_label = make_label("", 19, Color(1.0, 0.85, 0.4))
+	overlay_box.add_child(build_total_label)
 	var mode_row := HBoxContainer.new()
 	mode_row.add_theme_constant_override("separation", 8)
 	overlay_box.add_child(mode_row)
 	mode_row.add_child(make_label("表示:", 15))
-	var mode_names: Array = ["強さ順", "役割別", "軸別"]
-	for mi in 3:
-		var mb := make_button(mode_names[mi], 14)
+	var mode_names: Array = ["おすすめ順", "役割別", "軸別", "強さ順", "発熱が低い順", "発熱が高い順", "名前順"]
+	for mi in mode_names.size():
+		var mb := make_button(str(mode_names[mi]), 14)
 		mb.toggle_mode = true
 		mb.button_pressed = build_group_mode == mi
 		mb.pressed.connect(func() -> void:
@@ -908,84 +999,40 @@ func show_deckbuild() -> void:
 	var main_row := HBoxContainer.new()
 	main_row.add_theme_constant_override("separation", 12)
 	overlay_box.add_child(main_row)
-	var deck_list_label := make_label("", 14)
-	var start_btn := make_button("このデッキで出走", 19)
-	# 左: カード一覧（スクロール）
+	build_deck_label = make_label("", 14)
+	build_start_btn = make_button("このデッキで出走", 19)
+	# 左: カードプール（小さめカードのグリッド、グループ見出しで折りたたみ可能）
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(760, 470)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_row.add_child(scroll)
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 4)
+	list.add_theme_constant_override("separation", 6)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	var count_labels: Dictionary = {}
-	var row_panels: Dictionary = {}
+	build_count_labels = {}
+	build_faces = {}
 	var groups: Array = deckbuild_groups()
 	for g in groups:
-		var header := make_label(str(g[0]), 15, g[1])
-		list.add_child(header)
+		var gname := str(g[0])
 		var ids: Array = g[2]
+		var collapsed := bool(build_collapsed.get(gname, false))
+		var header := make_button("%s %s（%d種）" % ["▶" if collapsed else "▼", gname, ids.size()], 14)
+		header.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		header.pressed.connect(func() -> void:
+			build_collapsed[gname] = not bool(build_collapsed.get(gname, false))
+			show_deckbuild())
+		list.add_child(header)
+		if collapsed:
+			continue
+		var grid := GridContainer.new()
+		grid.columns = 5
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_child(grid)
 		for id in ids:
-			var c: Dictionary = CARDS[id]
-			var panel := PanelContainer.new()
-			panel.add_theme_stylebox_override("panel", build_card_style(Color(0.09, 0.12, 0.17, 0.95), TIER_COLORS[card_tier(id)]))
-			list.add_child(panel)
-			row_panels[id] = panel
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
-			panel.add_child(row)
-			var badge := PanelContainer.new()
-			var bst := StyleBoxFlat.new()
-			bst.bg_color = Color(0.85, 0.6, 0.1)
-			bst.set_corner_radius_all(6)
-			bst.content_margin_left = 7
-			bst.content_margin_right = 7
-			bst.content_margin_top = 2
-			bst.content_margin_bottom = 2
-			badge.add_theme_stylebox_override("panel", bst)
-			var bl := make_label(str(int(c["cost"]) * 2), 16, Color(0.08, 0.08, 0.1))
-			badge.add_child(bl)
-			row.add_child(badge)
-			var texts := VBoxContainer.new()
-			texts.add_theme_constant_override("separation", 1)
-			texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(texts)
-			var title_row := HBoxContainer.new()
-			title_row.add_theme_constant_override("separation", 8)
-			texts.add_child(title_row)
-			title_row.add_child(make_label(str(c["name"]), 14, Color(0.96, 0.97, 1.0)))
-			var tag := axis_tag(id)
-			if tag != "":
-				title_row.add_child(make_label("【%s】" % tag, 11, Color(0.55, 0.9, 1.0)))
-			var eff := make_label(effect_summary(id), 12, Color(1.0, 0.85, 0.4))
-			texts.add_child(eff)
-			var desc := make_label(str(c["desc"]), 11, Color(0.78, 0.83, 0.9))
-			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			texts.add_child(desc)
-			var ctrls := HBoxContainer.new()
-			ctrls.add_theme_constant_override("separation", 6)
-			ctrls.alignment = BoxContainer.ALIGNMENT_CENTER
-			row.add_child(ctrls)
-			var minus := make_button("－", 14)
-			minus.custom_minimum_size = Vector2(30, 30)
-			var plus := make_button("＋", 14)
-			plus.custom_minimum_size = Vector2(30, 30)
-			var cl := make_label("", 15, Color(1.0, 0.85, 0.4))
-			cl.custom_minimum_size = Vector2(46, 0)
-			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			count_labels[id] = cl
-			minus.pressed.connect(func() -> void:
-				if int(build_counts[id]) > 0:
-					build_counts[id] = int(build_counts[id]) - 1
-					refresh_build(total_label, count_labels, row_panels, deck_list_label, start_btn))
-			plus.pressed.connect(func() -> void:
-				if int(build_counts[id]) < max_copies_for(id) and build_total() < DECK_SIZE:
-					build_counts[id] = int(build_counts[id]) + 1
-					refresh_build(total_label, count_labels, row_panels, deck_list_label, start_btn))
-			ctrls.add_child(minus)
-			ctrls.add_child(cl)
-			ctrls.add_child(plus)
+			grid.add_child(make_pool_item(id))
 	# 右: 現在のデッキ + 操作ボタン
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 8)
@@ -995,15 +1042,15 @@ func show_deckbuild() -> void:
 	var deck_panel := PanelContainer.new()
 	deck_panel.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.07, 0.1, 0.95)))
 	side.add_child(deck_panel)
-	deck_list_label.custom_minimum_size = Vector2(300, 300)
-	deck_panel.add_child(deck_list_label)
-	start_btn.pressed.connect(start_run)
-	side.add_child(start_btn)
+	build_deck_label.custom_minimum_size = Vector2(300, 300)
+	deck_panel.add_child(build_deck_label)
+	build_start_btn.pressed.connect(start_run)
+	side.add_child(build_start_btn)
 	var auto := make_button("おすすめ編成に戻す", 14)
 	auto.pressed.connect(func() -> void:
 		for id in POOL:
 			build_counts[id] = int(RECOMMENDED.get(id, 0))
-		refresh_build(total_label, count_labels, row_panels, deck_list_label, start_btn))
+		refresh_build())
 	side.add_child(auto)
 	side.add_child(make_label("軸プリセット（ドロー厚め）", 16, Color(0.65, 0.95, 0.85)))
 	var preset_defs: Array = [["圧縮軸", PRESET_COMPRESS], ["スラグ軸", PRESET_SLUG], ["量産軸", PRESET_MASS]]
@@ -1013,7 +1060,7 @@ func show_deckbuild() -> void:
 		pb.pressed.connect(func() -> void:
 			for pid in POOL:
 				build_counts[pid] = int(pdict.get(pid, 0))
-			refresh_build(total_label, count_labels, row_panels, deck_list_label, start_btn))
+			refresh_build())
 		side.add_child(pb)
 	# 名前付きデッキプリセット（セーブデータに永続化される）
 	side.add_child(make_label("デッキプリセット", 16, Color(0.65, 0.95, 0.85)))
@@ -1059,25 +1106,59 @@ func show_deckbuild() -> void:
 	var back := make_button("タイトルに戻る", 14)
 	back.pressed.connect(show_title)
 	side.add_child(back)
-	side.add_child(make_label("熱コストは左のオレンジ色バッジ（数字=温度の上昇量）。\n効果は名前の下に黄色で表示。\n枠の色: 灰=弱い / 青=普通 / 黄=強い", 12, Color(0.7, 0.78, 0.85)))
-	refresh_build(total_label, count_labels, row_panels, deck_list_label, start_btn)
+	side.add_child(make_label("熱コストはカード左上のオーブ（数字=温度の上昇量）。\n効果は羊皮紙エリアに表示。\n枠の色: 灰=弱い / 青=普通 / 黄=強い", 12, Color(0.7, 0.78, 0.85)))
+	refresh_build()
 
-func refresh_build(total_label: Label, count_labels: Dictionary, row_panels: Dictionary, deck_list_label: Label, start_btn: Button) -> void:
-	total_label.text = "現在の枚数: %d / %d" % [build_total(), DECK_SIZE]
+func make_pool_item(id: String) -> Control:
+	var item := VBoxContainer.new()
+	item.add_theme_constant_override("separation", 3)
+	var face := make_card_face(id, POOL_W, "pool", int(CARDS[id]["cost"]) * 2)
+	build_faces[id] = face.get_meta("frame")
+	item.add_child(face)
+	var ctrls := HBoxContainer.new()
+	ctrls.add_theme_constant_override("separation", 6)
+	ctrls.alignment = BoxContainer.ALIGNMENT_CENTER
+	item.add_child(ctrls)
+	var minus := make_button("－", 14)
+	minus.custom_minimum_size = Vector2(30, 28)
+	var plus := make_button("＋", 14)
+	plus.custom_minimum_size = Vector2(30, 28)
+	var cl := make_label("", 14, Color(1.0, 0.85, 0.4))
+	cl.custom_minimum_size = Vector2(44, 0)
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	build_count_labels[id] = cl
+	minus.pressed.connect(func() -> void:
+		if int(build_counts[id]) > 0:
+			build_counts[id] = int(build_counts[id]) - 1
+			refresh_build())
+	plus.pressed.connect(func() -> void:
+		if int(build_counts[id]) < max_copies_for(id) and build_total() < DECK_SIZE:
+			build_counts[id] = int(build_counts[id]) + 1
+			refresh_build())
+	ctrls.add_child(minus)
+	ctrls.add_child(cl)
+	ctrls.add_child(plus)
+	return item
+
+func refresh_build() -> void:
+	build_total_label.text = "現在の枚数: %d / %d" % [build_total(), DECK_SIZE]
 	var lines: Array = []
 	for tier in [2, 1, 0]:
 		for id in POOL:
-			if card_tier(id) == tier:
-				(count_labels[id] as Label).text = "%d/%d" % [int(build_counts[id]), max_copies_for(id)]
-				var panel := row_panels[id] as PanelContainer
-				var bg := Color(0.13, 0.2, 0.28, 0.98) if int(build_counts[id]) > 0 else Color(0.09, 0.12, 0.17, 0.95)
-				panel.add_theme_stylebox_override("panel", build_card_style(bg, TIER_COLORS[tier]))
-				if int(build_counts[id]) > 0:
-					lines.append("・%s ×%d" % [CARDS[id]["name"], int(build_counts[id])])
+			if card_tier(id) == tier and build_count_labels.has(id):
+				(build_count_labels[id] as Label).text = "%d/%d" % [int(build_counts[id]), max_copies_for(id)]
+				var frame := build_faces[id] as PanelContainer
+				var bw := 5 if tier == 2 else 4
+				frame.add_theme_stylebox_override("panel", card_frame_style(id, int(build_counts[id]) > 0, bw))
+	for tier in [2, 1, 0]:
+		for id in POOL:
+			if card_tier(id) == tier and int(build_counts[id]) > 0:
+				lines.append("・%s ×%d" % [CARDS[id]["name"], int(build_counts[id])])
 	if lines.is_empty():
 		lines.append("（まだカードが選ばれていません）")
-	deck_list_label.text = "\n".join(lines)
-	start_btn.disabled = build_total() != DECK_SIZE
+	build_deck_label.text = "\n".join(lines)
+	build_start_btn.disabled = build_total() != DECK_SIZE
 
 # ---------------------------------------------------------------- ラン開始
 func resume_run(saved: Dictionary) -> void:
@@ -1149,7 +1230,7 @@ func start_stage() -> void:
 	if selected_ascension >= 3 and stage >= 2 and run_deck.size() > 1 and not skip_stage_loss:
 		var removed: String = run_deck[rng.randi_range(0, run_deck.size() - 1)]
 		run_deck.erase(removed)
-		add_log("【アセンション】嵐で %s がデッキから失われた" % CARDS[removed]["name"])
+		add_log("【アセンション】嵐で %s がデッキから失われた" % CARDS[removed]["name"], true)
 	skip_stage_loss = false
 	stage_cost_mod = next_cost_mod
 	next_cost_mod = 0
@@ -1185,11 +1266,12 @@ func start_stage() -> void:
 		hand_size = 10
 	for i in hand_size:
 		draw_card()
-	add_log("―― ステージ%d: %s ―― 目標速度 %d" % [stage, STAGE_NAMES[stage_key()], target])
+	add_log("―― ステージ%d: %s ―― 目標速度 %d" % [stage, STAGE_NAMES[stage_key()], target], true)
 	if not stage_traits().is_empty():
 		add_log("【ステージ特性】%s" % trait_names_text())
 	if has_trait("road"):
 		add_log("悪路: 山札にスラグ2枚が混ざった")
+	prev_hand_count = 0
 	refresh_battle()
 	save_run()
 
@@ -1256,10 +1338,58 @@ func refresh_battle() -> void:
 		info_label.text = "【チュートリアル】ステップ%d/5 ― %s\n" % [mini(tutorial_step + 1, 5), TUTORIAL_HINTS[mini(tutorial_step, 4)]] + info_label.text
 	if pending_discard_pick:
 		info_label.text = "【トレードイン】捨てる手札をクリックで選んでください（灰→1ドロー / 青→2ドロー / 黄→3ドロー）\n" + info_label.text
-	for c in hand_box.get_children():
+	# 手札を扇形に並べる（使用不可カードは自動で一番右へ）
+	for c in hand_area.get_children():
 		c.queue_free()
+	var order: Array = []
 	for i in hand.size():
-		hand_box.add_child(make_card_button(i, hand[i]))
+		order.append(i)
+	if not pending_discard_pick:
+		var usable: Array = []
+		var unusable: Array = []
+		for i in order:
+			if card_usable(hand[i]):
+				usable.append(i)
+			else:
+				unusable.append(i)
+		order = usable + unusable
+	var n := order.size()
+	var area_w := maxf(get_viewport_rect().size.x - 370.0, 300.0)
+	var area_h := maxf(hand_area.size.y, 246.0)
+	var step := CARD_W
+	if n > 1:
+		step = minf(120.0, (area_w - CARD_W) / float(n - 1))
+	var total_w := CARD_W + step * float(maxi(0, n - 1))
+	var start_x := (area_w - total_w) * 0.5
+	var center := float(maxi(0, n - 1)) * 0.5
+	var animate_from := prev_hand_count
+	if hand.size() <= prev_hand_count:
+		animate_from = hand.size()
+	var anim_i := 0
+	for pos in n:
+		var idx: int = order[pos]
+		var card := make_card_button(idx, hand[idx])
+		hand_area.add_child(card)
+		var tx := start_x + step * float(pos)
+		var ty := (area_h - CARD_H) * 0.5 + absf(float(pos) - center) * 5.0
+		card.position = Vector2(tx, ty)
+		card.rotation_degrees = (float(pos) - center) * 3.0
+		card.pivot_offset = Vector2(CARD_W * 0.5, CARD_H)
+		card.set_meta("base_pos", card.position)
+		card.set_meta("base_rot", card.rotation_degrees)
+		if not card_usable(hand[idx]):
+			card.modulate = Color(0.55, 0.57, 0.62)
+		if idx >= animate_from:
+			# 配布/ドロー演出: 山札側（左）からカードが飛んでくる
+			var final_pos := card.position
+			card.position = Vector2(-CARD_W - 20.0, ty + 24.0)
+			card.scale = Vector2(0.75, 0.75)
+			var tw := create_tween().set_parallel(true)
+			tw.tween_property(card, "position", final_pos, 0.30).set_delay(0.07 * float(anim_i)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(card, "scale", Vector2.ONE, 0.30).set_delay(0.07 * float(anim_i)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			card.set_meta("base_pos", final_pos)
+			anim_i += 1
+	prev_hand_count = hand.size()
 	check_stuck()
 
 func preview_gain(id: String) -> String:
@@ -1322,101 +1452,454 @@ func card_style(bg: Color, border: Color, width: int) -> StyleBoxFlat:
 	st.content_margin_bottom = 8
 	return st
 
-func make_card_button(idx: int, id: String) -> Control:
+# ---------------------------------------------------------------- カードの見た目（スレスパ風フレーム）
+const CARD_W := 168.0
+const CARD_H := 224.0
+const POOL_W := 140.0
+
+# カードごとのイラストモチーフ [モチーフ名, メインカラー]
+const CARD_MOTIFS := {
+	"accel": ["bolt", Color(1.0, 0.85, 0.3)],
+	"gear": ["gear", Color(0.66, 0.78, 0.91)],
+	"slip": ["wind", Color(0.5, 0.91, 1.0)],
+	"nib": ["cycle", Color(0.56, 0.89, 0.75)],
+	"tune": ["gauge", Color(1.0, 0.7, 0.36)],
+	"recover": ["clone", Color(0.5, 0.88, 0.54)],
+	"chain": ["link", Color(0.85, 0.85, 0.89)],
+	"wind": ["wind", Color(0.66, 0.78, 1.0)],
+	"draft": ["wind", Color(0.75, 0.6, 1.0)],
+	"pit": ["drop", Color(0.44, 0.89, 0.65)],
+	"turbo": ["gear", Color(1.0, 0.62, 0.36)],
+	"wallride": ["star", Color(1.0, 0.82, 0.5)],
+	"nitro": ["flame", Color(1.0, 0.48, 0.3)],
+	"scrap": ["box", Color(0.79, 0.63, 0.42)],
+	"gamble": ["dice", Color(1.0, 0.56, 0.7)],
+	"burn": ["flame", Color(1.0, 0.36, 0.22)],
+	"overheat": ["flame", Color(1.0, 0.27, 0.27)],
+	"allout": ["gauge", Color(1.0, 0.88, 0.4)],
+	"shiftup": ["gear", Color(0.56, 0.89, 1.0)],
+	"endless": ["cycle", Color(0.71, 0.6, 1.0)],
+	"redzone": ["gauge", Color(1.0, 0.36, 0.36)],
+	"twin": ["clone", Color(1.0, 0.91, 0.66)],
+	"scrapyard": ["box", Color(0.79, 0.63, 0.42)],
+	"junkpress": ["press", Color(0.85, 0.7, 0.5)],
+	"recycle": ["recycle", Color(0.5, 0.88, 0.54)],
+	"burnout": ["flame", Color(1.0, 0.63, 0.3)],
+	"feather": ["feather", Color(0.91, 0.96, 1.0)],
+	"lastgear": ["gear", Color(1.0, 0.88, 0.4)],
+	"spark": ["bolt", Color(1.0, 0.95, 0.63)],
+	"massprod": ["box", Color(0.66, 0.9, 0.63)],
+	"swarm": ["clone", Color(0.63, 0.9, 0.85)],
+	"chibi": ["clone", Color(1.0, 0.85, 0.93)],
+	"coolant": ["drop", Color(0.44, 0.76, 1.0)],
+	"radiator": ["fin", Color(0.56, 0.82, 1.0)],
+	"vent": ["fin", Color(1.0, 0.7, 0.36)],
+	"watercool": ["drop", Color(0.3, 0.65, 1.0)],
+	"thermo": ["thermo", Color(1.0, 0.54, 0.36)],
+	"heatrun": ["flame", Color(1.0, 0.42, 0.24)],
+	"slug": ["blob", Color(0.6, 0.6, 0.64)],
+	"overclock": ["bolt", Color(0.75, 0.6, 1.0)],
+	"pitload": ["cycle", Color(1.0, 0.88, 0.4)],
+	"heatex": ["swap", Color(1.0, 0.62, 0.48)],
+	"topcycle": ["cycle", Color(0.66, 0.9, 1.0)],
+	"reboot": ["recycle", Color(0.56, 0.89, 1.0)],
+	"tradein": ["swap", Color(1.0, 0.85, 0.3)],
+}
+
+# イラスト窓: モチーフを図形で描く小さなキャンバス
+class CardArt:
+	extends Control
+	var motif := "bolt"
+	var main := Color(0.7, 0.85, 1.0)
+
+	func _poly(c: Vector2, s: float, pts: Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for p in pts:
+			out.append(c + Vector2(float(p[0]), float(p[1])) * s)
+		return out
+
+	func _draw() -> void:
+		var sky := main.darkened(0.62)
+		var ground := main.darkened(0.8)
+		draw_rect(Rect2(Vector2.ZERO, size), sky, true)
+		draw_rect(Rect2(0, size.y * 0.64, size.x, size.y * 0.36), ground, true)
+		draw_line(Vector2(0, size.y * 0.64), Vector2(size.x, size.y * 0.64), main.darkened(0.25), 2.0)
+		var c := Vector2(size.x * 0.5, size.y * 0.44)
+		var s := minf(size.x, size.y) * 0.30
+		match motif:
+			"bolt":
+				draw_colored_polygon(_poly(c, s, [[0.10, -0.95], [-0.45, 0.15], [-0.08, 0.15], [-0.22, 0.95], [0.45, -0.15], [0.08, -0.15]]), main)
+			"gear":
+				for i in 8:
+					var dir := Vector2.RIGHT.rotated(float(i) * TAU / 8.0)
+					draw_line(c + dir * s * 0.30, c + dir * s * 0.66, main, s * 0.24)
+				draw_circle(c, s * 0.44, main)
+				draw_circle(c, s * 0.19, sky)
+			"flame":
+				draw_colored_polygon(_poly(c, s, [[0.0, -1.0], [0.5, -0.2], [0.62, 0.35], [0.35, 0.85], [0.0, 1.0], [-0.35, 0.85], [-0.62, 0.35], [-0.5, -0.2]]), main)
+				draw_colored_polygon(_poly(c + Vector2(0, s * 0.28), s * 0.5, [[0.0, -1.0], [0.5, -0.2], [0.62, 0.35], [0.35, 0.85], [0.0, 1.0], [-0.35, 0.85], [-0.62, 0.35], [-0.5, -0.2]]), Color(1.0, 0.9, 0.5))
+			"drop":
+				draw_colored_polygon(_poly(c, s, [[0.0, -1.0], [0.45, 0.1], [0.55, 0.45], [0.3, 0.8], [0.0, 0.95], [-0.3, 0.8], [-0.55, 0.45], [-0.45, 0.1]]), main)
+				draw_circle(c + Vector2(0, s * 0.38), s * 0.46, main)
+				draw_circle(c + Vector2(-s * 0.16, s * 0.3), s * 0.13, Color(1, 1, 1, 0.65))
+			"wind":
+				for k in 3:
+					var y := c.y + float(k - 1) * s * 0.44
+					draw_arc(Vector2(c.x - s * 0.1, y), s * (0.52 + 0.10 * float(k)), -0.5, 2.4, 24, main, 3.5)
+					draw_line(Vector2(c.x - s * 0.72, y), Vector2(c.x - s * 0.3, y), main, 3.5)
+			"cycle":
+				draw_arc(c, s * 0.62, 0.5, 5.5, 32, main, 4.5)
+				var tip := c + Vector2.RIGHT.rotated(5.5) * s * 0.62
+				var tang := Vector2.RIGHT.rotated(5.5 + PI * 0.5)
+				var norm := Vector2.RIGHT.rotated(5.5)
+				draw_colored_polygon(PackedVector2Array([tip + tang * s * 0.22, tip - tang * s * 0.30 + norm * s * 0.20, tip - tang * s * 0.30 - norm * s * 0.20]), main)
+			"clone":
+				draw_rect(Rect2(c - Vector2(s * 0.78, s * 0.55), Vector2(s * 1.05, s * 1.15)), main.darkened(0.3), true)
+				draw_rect(Rect2(c - Vector2(s * 0.32, s * 0.82), Vector2(s * 1.05, s * 1.15)), main, true)
+				draw_line(c + Vector2(-s * 0.1, -s * 0.45), c + Vector2(s * 0.5, -s * 0.45), sky, 3.0)
+			"link":
+				draw_arc(c + Vector2(-s * 0.34, 0), s * 0.44, 0.0, TAU, 32, main, 4.5)
+				draw_arc(c + Vector2(s * 0.34, 0), s * 0.44, 0.0, TAU, 32, main, 4.5)
+			"gauge":
+				draw_arc(c + Vector2(0, s * 0.32), s * 0.72, PI, TAU, 24, main, 4.5)
+				var base := c + Vector2(0, s * 0.32)
+				draw_line(base, base + Vector2.RIGHT.rotated(-2.2) * s * 0.58, Color(1.0, 0.5, 0.4), 4.0)
+				draw_circle(base, s * 0.1, main)
+			"dice":
+				draw_rect(Rect2(c - Vector2(s * 0.62, s * 0.62), Vector2(s * 1.24, s * 1.24)), main, true)
+				for d in [[-0.3, -0.3], [0.3, -0.3], [0.0, 0.0], [-0.3, 0.3], [0.3, 0.3]]:
+					draw_circle(c + Vector2(float(d[0]), float(d[1])) * s, s * 0.11, sky)
+			"star":
+				var pts := PackedVector2Array()
+				for i in 10:
+					var ang := -PI * 0.5 + float(i) * PI / 5.0
+					var rad := s * (0.95 if i % 2 == 0 else 0.42)
+					pts.append(c + Vector2.RIGHT.rotated(ang) * rad)
+				draw_colored_polygon(pts, main)
+			"box":
+				draw_rect(Rect2(c - Vector2(s * 0.62, s * 0.62), Vector2(s * 1.24, s * 1.24)), main, true)
+				draw_rect(Rect2(c - Vector2(s * 0.62, s * 0.62), Vector2(s * 1.24, s * 0.46)), main.lightened(0.25), true)
+				draw_line(c + Vector2(0, -s * 0.62), c + Vector2(0, s * 0.62), sky, 3.0)
+			"press":
+				draw_rect(Rect2(c - Vector2(s * 0.72, s * 0.98), Vector2(s * 1.44, s * 0.4)), main, true)
+				draw_colored_polygon(_poly(c, s, [[-0.18, -0.42], [0.18, -0.42], [0.18, 0.12], [0.46, 0.12], [0.0, 0.68], [-0.46, 0.12], [-0.18, 0.12]]), main)
+				draw_rect(Rect2(c + Vector2(-s * 0.72, s * 0.74), Vector2(s * 1.44, s * 0.24)), main)
+			"recycle":
+				for k in 3:
+					var a0 := float(k) * TAU / 3.0
+					draw_arc(c, s * 0.56, a0 + 0.35, a0 + 1.55, 16, main, 4.5)
+					var tip2 := c + Vector2.RIGHT.rotated(a0 + 1.55) * s * 0.56
+					var tang2 := Vector2.RIGHT.rotated(a0 + 1.55 + PI * 0.5)
+					var norm2 := Vector2.RIGHT.rotated(a0 + 1.55)
+					draw_colored_polygon(PackedVector2Array([tip2 + tang2 * s * 0.2, tip2 - tang2 * s * 0.26 + norm2 * s * 0.17, tip2 - tang2 * s * 0.26 - norm2 * s * 0.17]), main)
+			"feather":
+				draw_line(c + Vector2(-s * 0.55, s * 0.65), c + Vector2(s * 0.55, -s * 0.65), main, 3.5)
+				for i in 5:
+					var tt := -0.55 + float(i) * 0.27
+					var bp := c + Vector2(tt, -tt) * s
+					draw_line(bp, bp + Vector2(s * 0.36, -s * 0.05), main, 2.5)
+					draw_line(bp, bp + Vector2(-s * 0.05, s * 0.36), main, 2.5)
+			"thermo":
+				draw_rect(Rect2(c + Vector2(-s * 0.11, -s * 0.88), Vector2(s * 0.22, s * 1.35)), main, true)
+				draw_circle(c + Vector2(0, s * 0.58), s * 0.36, main)
+				draw_circle(c + Vector2(0, s * 0.58), s * 0.2, Color(1.0, 0.45, 0.3))
+			"fin":
+				for i in 5:
+					var x := c.x + float(i - 2) * s * 0.33
+					draw_line(Vector2(x, c.y - s * 0.62), Vector2(x, c.y + s * 0.62), main, 4.0)
+				draw_line(c + Vector2(-s * 0.75, -s * 0.62), c + Vector2(s * 0.75, -s * 0.62), main, 4.0)
+				draw_line(c + Vector2(-s * 0.75, s * 0.62), c + Vector2(s * 0.75, s * 0.62), main, 4.0)
+			"blob":
+				draw_circle(c + Vector2(-s * 0.4, s * 0.26), s * 0.38, main.darkened(0.15))
+				draw_circle(c + Vector2(s * 0.4, s * 0.24), s * 0.4, main)
+				draw_circle(c, s * 0.55, main)
+				draw_circle(c + Vector2(-s * 0.18, -s * 0.05), s * 0.07, Color(0.1, 0.1, 0.12))
+				draw_circle(c + Vector2(s * 0.18, -s * 0.05), s * 0.07, Color(0.1, 0.1, 0.12))
+			"swap":
+				draw_line(c + Vector2(-s * 0.72, -s * 0.3), c + Vector2(s * 0.5, -s * 0.3), main, 4.0)
+				draw_colored_polygon(_poly(c, s, [[0.52, -0.52], [0.52, -0.08], [0.88, -0.3]]), main)
+				draw_line(c + Vector2(s * 0.72, s * 0.3), c + Vector2(-s * 0.5, s * 0.3), main, 4.0)
+				draw_colored_polygon(_poly(c, s, [[-0.52, 0.08], [-0.52, 0.52], [-0.88, 0.3]]), main)
+
+func card_frame_style(id: String, selected: bool, border_w: int) -> StyleBoxFlat:
 	var c: Dictionary = CARDS[id]
-	var cost := effective_cost(id)
-	var afford := true
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(168, 224)
-	b.text = ""
-	var bgc := Color(0.1, 0.16, 0.24)
+	var bg := Color(0.10, 0.13, 0.20, 0.98)
 	if int(c["junk_add"]) > 0:
-		bgc = Color(0.3, 0.13, 0.13)
+		bg = Color(0.27, 0.12, 0.12, 0.98)
 	elif id == "slug":
-		bgc = Color(0.17, 0.17, 0.19)
-	var border: Color = TIER_COLORS[card_tier(id)]
-	var bw := 6 if card_tier(id) == 2 else 4
-	b.add_theme_stylebox_override("normal", card_style(bgc, border, bw))
-	b.add_theme_stylebox_override("hover", card_style(bgc.lightened(0.18), border, bw))
-	b.add_theme_stylebox_override("pressed", card_style(bgc.darkened(0.15), border, bw))
-	b.add_theme_stylebox_override("disabled", card_style(Color(0.08, 0.09, 0.11), Color(0.35, 0.38, 0.42), 2))
+		bg = Color(0.16, 0.16, 0.18, 0.98)
+	if selected:
+		bg = Color(0.17, 0.25, 0.36, 0.98)
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.set_corner_radius_all(10)
+	st.border_color = TIER_COLORS[card_tier(id)]
+	st.set_border_width_all(border_w)
+	st.content_margin_left = 7
+	st.content_margin_right = 7
+	st.content_margin_top = 7
+	st.content_margin_bottom = 7
+	return st
+
+# カードの顔（名前バナー＋イラスト窓＋羊皮紙の本文＋コストオーブ）を組み立てる
+# mode: "battle"=手札用（効果の内訳と説明） / "pool"=構築プール用（要約と説明）
+func make_card_face(id: String, w: float, mode: String, display_cost: int) -> Control:
+	var c: Dictionary = CARDS[id]
+	var tier := card_tier(id)
+	var small := mode == "pool"
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(w, w * 4.0 / 3.0)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := PanelContainer.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bw := (5 if tier == 2 else 4) if small else (6 if tier == 2 else 5)
+	frame.add_theme_stylebox_override("panel", card_frame_style(id, false, bw))
+	root.add_child(frame)
+	root.set_meta("frame", frame)
 	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_theme_constant_override("separation", 5)
-	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vb.offset_left = 10
-	vb.offset_top = 8
-	vb.offset_right = -10
-	vb.offset_bottom = -8
-	b.add_child(vb)
-	var head := HBoxContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_theme_constant_override("separation", 6)
-	vb.add_child(head)
-	var badge := PanelContainer.new()
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(vb)
+	# 名前バナー
+	var banner := PanelContainer.new()
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bst := StyleBoxFlat.new()
-	bst.bg_color = Color(0.9, 0.45, 0.15) if cost > 0 else Color(0.35, 0.65, 0.4)
-	bst.set_corner_radius_all(6)
-	bst.content_margin_left = 8
-	bst.content_margin_right = 8
-	bst.content_margin_top = 2
-	bst.content_margin_bottom = 2
-	badge.add_theme_stylebox_override("panel", bst)
-	var cost_label := make_label(str(cost), 22, Color(0.08, 0.08, 0.1))
-	cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.add_child(cost_label)
-	head.add_child(badge)
-	var name_label := make_label(str(c["name"]), 15, Color(0.95, 0.97, 1.0))
+	bst.bg_color = TIER_COLORS[tier].darkened(0.42)
+	bst.set_corner_radius_all(5)
+	bst.content_margin_left = 30
+	bst.content_margin_right = 6
+	bst.content_margin_top = 3
+	bst.content_margin_bottom = 3
+	banner.add_theme_stylebox_override("panel", bst)
+	banner.custom_minimum_size = Vector2(0, 26.0 if small else 30.0)
+	vb.add_child(banner)
+	var brow := HBoxContainer.new()
+	brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brow.add_theme_constant_override("separation", 4)
+	banner.add_child(brow)
+	var name_label := make_label(str(c["name"]), 12 if small else 14, Color(0.97, 0.98, 1.0))
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	head.add_child(name_label)
-	var gain_val := preview_gain(id)
-	var has_gain := gain_val != "0"
-	if has_gain:
-		var gl := make_label("速度 +%s" % gain_val, 23, Color(1.0, 0.85, 0.4))
-		gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(gl)
-	var sub_lines: Array = []
-	if int(c["draw"]) > 0:
-		sub_lines.append("ドロー %d" % int(c["draw"]))
-	if int(c["buff"]) > 0:
-		sub_lines.append("効果強化 +%d" % int(c["buff"]))
-	if int(c["junk_add"]) > 0:
-		sub_lines.append("スラグ +%d" % int(c["junk_add"]))
-	if int(c.get("cool", 0)) > 0:
-		sub_lines.append("冷却 -%d" % int(c["cool"]))
-	match str(c["special"]):
-		"tradein":
-			sub_lines.append("手札1枚を選んで捨て→そのレア度でドロー")
-		"pitload":
-			sub_lines.append("山札15枚以下の時だけ使用可（現在 %d枚）" % draw_pile.size())
-		"heatex":
-			sub_lines.append("速度100未満の時だけ使用可")
-		"overclock":
-			sub_lines.append("次のカードの効果2倍 / 発熱累計+%d" % overclock_heat_extra)
-		"reboot":
-			sub_lines.append("使うとこのカードは消去される")
-	if not sub_lines.is_empty():
-		var sl := make_label(" / ".join(sub_lines), 15, Color(0.55, 0.9, 1.0))
-		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(sl)
-	if not has_gain and sub_lines.is_empty():
-		var pl := make_label("サポート", 15, Color(0.55, 0.9, 1.0))
-		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(pl)
-	var desc_label := make_label(str(c["desc"]), 12, Color(0.8, 0.85, 0.92))
-	desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(desc_label)
-	b.disabled = false
+	name_label.clip_text = true
+	brow.add_child(name_label)
+	var tag := axis_tag(id)
+	if tag != "" and not (small and str(c["name"]).length() > 6):
+		var tl := make_label(tag, 9 if small else 10, Color(0.75, 0.95, 1.0))
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brow.add_child(tl)
+	# イラスト窓
+	var motif: Array = CARD_MOTIFS.get(id, ["bolt", Color(0.7, 0.85, 1.0)])
+	var art := CardArt.new()
+	art.motif = str(motif[0])
+	art.main = motif[1]
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.custom_minimum_size = Vector2(0, 50.0 if small else 64.0)
+	vb.add_child(art)
+	# 本文（羊皮紙エリア）
+	var body := PanelContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var pst := StyleBoxFlat.new()
+	pst.bg_color = Color(0.93, 0.89, 0.78)
+	pst.set_corner_radius_all(6)
+	pst.content_margin_left = 6
+	pst.content_margin_right = 6
+	pst.content_margin_top = 5
+	pst.content_margin_bottom = 5
+	body.add_theme_stylebox_override("panel", pst)
+	vb.add_child(body)
+	var pv := VBoxContainer.new()
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_theme_constant_override("separation", 2)
+	body.add_child(pv)
+	if small:
+		var sum_label := make_label(effect_summary(id), 11, Color(0.42, 0.28, 0.04))
+		sum_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sum_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sum_label.max_lines_visible = 3
+		pv.add_child(sum_label)
+		var dsc := make_label(str(c["desc"]), 10, Color(0.28, 0.27, 0.25))
+		dsc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dsc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dsc.max_lines_visible = 5
+		pv.add_child(dsc)
+	else:
+		var gain_val := preview_gain(id)
+		var has_gain := gain_val != "0"
+		if has_gain:
+			var gl := make_label("速度 +%s" % gain_val, 20, Color(0.6, 0.15, 0.06))
+			gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pv.add_child(gl)
+		var sub_lines: Array = []
+		if int(c["draw"]) > 0:
+			sub_lines.append("ドロー %d" % int(c["draw"]))
+		if int(c["buff"]) > 0:
+			sub_lines.append("効果強化 +%d" % int(c["buff"]))
+		if int(c["junk_add"]) > 0:
+			sub_lines.append("スラグ +%d" % int(c["junk_add"]))
+		if int(c.get("cool", 0)) > 0:
+			sub_lines.append("冷却 -%d" % int(c["cool"]))
+		match str(c["special"]):
+			"tradein":
+				sub_lines.append("手札1枚を選んで捨て→そのレア度でドロー")
+			"pitload":
+				sub_lines.append("山札15枚以下の時だけ使用可（現在 %d枚）" % draw_pile.size())
+			"heatex":
+				sub_lines.append("速度100未満の時だけ使用可")
+			"overclock":
+				sub_lines.append("次のカードの効果2倍 / 発熱累計+%d" % overclock_heat_extra)
+			"reboot":
+				sub_lines.append("使うとこのカードは消去される")
+		if not sub_lines.is_empty():
+			var sl := make_label(" / ".join(sub_lines), 12, Color(0.12, 0.3, 0.44))
+			sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pv.add_child(sl)
+		if not has_gain and sub_lines.is_empty():
+			var pl := make_label("サポート", 13, Color(0.12, 0.3, 0.44))
+			pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pv.add_child(pl)
+		var desc_label := make_label(str(c["desc"]), 11, Color(0.27, 0.26, 0.24))
+		desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_label.max_lines_visible = 6
+		pv.add_child(desc_label)
+	# コストオーブ（左上に重ねる）
+	var orb_size := 30.0 if small else 38.0
+	var orb := PanelContainer.new()
+	orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	orb.custom_minimum_size = Vector2(orb_size, orb_size)
+	orb.size = Vector2(orb_size, orb_size)
+	orb.position = Vector2(-5, -5)
+	var ost := StyleBoxFlat.new()
+	ost.bg_color = Color(0.92, 0.5, 0.16) if display_cost > 0 else Color(0.35, 0.68, 0.42)
+	ost.set_corner_radius_all(int(orb_size / 2.0))
+	ost.border_color = Color(0.85, 0.68, 0.35)
+	ost.set_border_width_all(2)
+	orb.add_theme_stylebox_override("panel", ost)
+	var ol := make_label(str(display_cost), 14 if small else 19, Color(0.1, 0.08, 0.05))
+	ol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ol.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	orb.add_child(ol)
+	root.add_child(orb)
+	return root
+
+# ---------------------------------------------------------------- 手札カードのホバー/ドラッグ
+func on_card_hover(card: Control, entered: bool) -> void:
+	if drag_btn != null or pending_discard_pick:
+		return
+	if not card.has_meta("base_pos"):
+		return
+	var base_pos: Vector2 = card.get_meta("base_pos")
+	var base_rot: float = card.get_meta("base_rot")
+	var tw := create_tween().set_parallel(true)
+	if entered:
+		card.z_index = 20
+		tw.tween_property(card, "position", base_pos + Vector2(0, -18), 0.12)
+		tw.tween_property(card, "rotation_degrees", 0.0, 0.12)
+	else:
+		card.z_index = 0
+		tw.tween_property(card, "position", base_pos, 0.12)
+		tw.tween_property(card, "rotation_degrees", base_rot, 0.12)
+
+func begin_card_press(idx: int, btn: Button) -> void:
+	drag_idx = idx
+	drag_btn = btn
+	drag_btn_mod = btn.modulate
+	drag_start = get_global_mouse_position()
+	dragging = false
+
+func start_drag_visual() -> void:
+	dragging = true
+	var id: String = hand[drag_idx]
+	drag_ghost = make_card_face(id, CARD_W, "battle", effective_cost(id))
+	drag_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drag_ghost.z_index = 60
+	drag_ghost.modulate = Color(1, 1, 1, 0.92)
+	drag_ghost.size = Vector2(CARD_W, CARD_H)
+	battle_ui.add_child(drag_ghost)
+	if drag_btn != null and is_instance_valid(drag_btn):
+		drag_btn.modulate = drag_btn_mod * Color(1, 1, 1, 0.35)
+	drop_zone.visible = true
+	update_drag_visual()
+
+func update_drag_visual() -> void:
+	if drag_ghost == null:
+		return
+	var mp := get_global_mouse_position()
+	drag_ghost.position = mp - Vector2(CARD_W, CARD_H) * 0.5
+	var inside := drop_zone.get_global_rect().has_point(mp)
+	var st := drop_zone.get_theme_stylebox("panel") as StyleBoxFlat
+	st.bg_color = Color(0.20, 0.30, 0.18, 0.75) if inside else Color(0.05, 0.08, 0.12, 0.55)
+
+func end_drag_visual(btn: Button) -> void:
+	if drag_ghost != null:
+		drag_ghost.queue_free()
+		drag_ghost = null
+	drop_zone.visible = false
+	if btn != null and is_instance_valid(btn):
+		btn.modulate = drag_btn_mod
+
+func cancel_drag_visual(btn: Button) -> void:
+	if drag_ghost != null:
+		var g := drag_ghost
+		drag_ghost = null
+		if btn != null and is_instance_valid(btn):
+			var tw := create_tween()
+			tw.tween_property(g, "position", btn.global_position, 0.13)
+			tw.tween_callback(g.queue_free)
+		else:
+			g.queue_free()
+	drop_zone.visible = false
+	if btn != null and is_instance_valid(btn):
+		btn.modulate = drag_btn_mod
+
+func _input(event: InputEvent) -> void:
+	if drag_btn == null:
+		return
+	if event is InputEventMouseMotion:
+		if not dragging and get_global_mouse_position().distance_to(drag_start) > 10.0:
+			start_drag_visual()
+		if dragging:
+			update_drag_visual()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		var was_dragging := dragging
+		var idx := drag_idx
+		var btn := drag_btn
+		var mp := get_global_mouse_position()
+		drag_btn = null
+		dragging = false
+		if was_dragging:
+			get_viewport().set_input_as_handled()
+			if drop_zone.get_global_rect().has_point(mp):
+				end_drag_visual(btn)
+				play_card(idx)
+			else:
+				cancel_drag_visual(btn)
+
+func make_card_button(idx: int, id: String) -> Control:
+	var cost := effective_cost(id)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(CARD_W, CARD_H)
+	b.size = Vector2(CARD_W, CARD_H)
+	var empty := StyleBoxEmpty.new()
+	for sn in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(sn, empty)
+	var face := make_card_face(id, CARD_W, "battle", cost)
+	face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(face)
+	b.mouse_entered.connect(func() -> void: on_card_hover(b, true))
+	b.mouse_exited.connect(func() -> void: on_card_hover(b, false))
+	b.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not pending_discard_pick:
+			begin_card_press(idx, b))
 	b.pressed.connect(func() -> void:
 		if pending_discard_pick:
 			pick_discard(idx)
-		else:
+		elif drag_btn == null:
 			play_card(idx))
 	return b
 
@@ -1542,7 +2025,7 @@ func play_card(idx: int) -> void:
 		if pending_double or doubling_all:
 			eff_gain *= 2
 			pending_double = false
-			add_log("オーバークロック: 効果2倍！" if doubling_all else "ツインターボ: 速度増加2倍！")
+			add_log("オーバークロック: 効果2倍！" if doubling_all else "ツインターボ: 速度増加2倍！", true)
 		if run_bike == "flame":
 			var fm := bike_gain_mult()
 			if fm != 1.0:
@@ -1640,7 +2123,7 @@ func play_card(idx: int) -> void:
 	if temperature >= TEMP_MAX:
 		speed = speed / 2
 		temperature = TEMP_OVERHEAT_FLOOR
-		add_log("【オーバーヒート】エンジンが焼きついた！ 速度が半分になり、温度は %d まで低下" % TEMP_OVERHEAT_FLOOR)
+		add_log("【オーバーヒート】エンジンが焼きついた！ 速度が半分になり、温度は %d まで低下" % TEMP_OVERHEAT_FLOOR, true)
 	add_log("%s 使用（熱+%d / 速度+%d）→ 速度 %d / 温度 %d" % [c["name"], heat, eff_gain, speed, temperature])
 	if tutorial_mode and tutorial_step < TUTORIAL_SEQ.size():
 		tutorial_step += 1
@@ -1676,7 +2159,7 @@ func _on_turn_end_pressed() -> void:
 
 # ---------------------------------------------------------------- ステージクリア後
 func on_stage_clear() -> void:
-	add_log("ステージ%d 突破！（速度 %d / 目標 %d）" % [stage, speed, target])
+	add_log("ステージ%d 突破！（速度 %d / 目標 %d）" % [stage, speed, target], true)
 	if tutorial_mode:
 		show_tutorial_clear()
 		return
@@ -1702,6 +2185,7 @@ func event_shell(title: String, color: Color) -> void:
 	battle_ui.visible = false
 	overlay.visible = true
 	clear_overlay()
+	overlay_box.custom_minimum_size = Vector2(680, 0)
 	overlay_box.add_child(make_label(title, 28, color))
 	set_bg(STAGE_BG[stage_key()])
 
@@ -1987,20 +2471,42 @@ func deckbuild_groups() -> Array:
 				if axis_tag(id) == ax:
 					ids2.append(id)
 			result.append([("その他（軸なし）" if ax == "" else ax), Color(0.55, 0.9, 1.0), ids2])
-	else:
-		var tier_heads: Array = ["弱いカード（灰色の枠 ― 3枚まで）", "普通のカード（青の枠 ― 2枚まで）", "強いカード（黄色の枠 ― 1枚まで）"]
-		for tier in [2, 1, 0]:
+	elif build_group_mode == 3:
+		var tier_heads: Array = ["強いカード（黄色の枠 ― 1枚まで）", "普通のカード（青の枠 ― 2枚まで）", "弱いカード（灰色の枠 ― 3枚まで）"]
+		var tier_order: Array = [2, 1, 0]
+		for ti in 3:
 			var ids3: Array = []
 			for id in POOL:
-				if card_tier(id) == tier:
+				if card_tier(id) == int(tier_order[ti]):
 					ids3.append(id)
-			result.append([tier_heads[tier], TIER_COLORS[tier], ids3])
-	for g in result:
-		var arr: Array = g[2]
-		arr.sort_custom(func(a: String, b: String) -> bool:
-			if int(CARDS[a]["cost"]) != int(CARDS[b]["cost"]):
-				return int(CARDS[a]["cost"]) < int(CARDS[b]["cost"])
+			result.append([str(tier_heads[ti]), TIER_COLORS[int(tier_order[ti])], ids3])
+	elif build_group_mode == 4 or build_group_mode == 5:
+		var ids4: Array = POOL.duplicate()
+		if build_group_mode == 4:
+			ids4.sort_custom(func(a: String, b: String) -> bool:
+				if int(CARDS[a]["cost"]) != int(CARDS[b]["cost"]):
+					return int(CARDS[a]["cost"]) < int(CARDS[b]["cost"])
+				return str(CARDS[a]["name"]) < str(CARDS[b]["name"]))
+		else:
+			ids4.sort_custom(func(a: String, b: String) -> bool:
+				if int(CARDS[a]["cost"]) != int(CARDS[b]["cost"]):
+					return int(CARDS[a]["cost"]) > int(CARDS[b]["cost"])
+				return str(CARDS[a]["name"]) < str(CARDS[b]["name"]))
+		result.append(["全カード", Color(1.0, 0.85, 0.4), ids4])
+	elif build_group_mode == 6:
+		var ids5: Array = POOL.duplicate()
+		ids5.sort_custom(func(a: String, b: String) -> bool:
 			return str(CARDS[a]["name"]) < str(CARDS[b]["name"]))
+		result.append(["全カード", Color(1.0, 0.85, 0.4), ids5])
+	else:
+		result.append(["全カード", Color(1.0, 0.85, 0.4), POOL.duplicate()])
+	if build_group_mode >= 1 and build_group_mode <= 3:
+		for g in result:
+			var arr: Array = g[2]
+			arr.sort_custom(func(a: String, b: String) -> bool:
+				if int(CARDS[a]["cost"]) != int(CARDS[b]["cost"]):
+					return int(CARDS[a]["cost"]) < int(CARDS[b]["cost"])
+				return str(CARDS[a]["name"]) < str(CARDS[b]["name"]))
 	return result
 
 # ---------------------------------------------------------------- 遊び方
@@ -2010,7 +2516,7 @@ func show_howto() -> void:
 	clear_overlay()
 	overlay_box.custom_minimum_size = Vector2(680, 0)
 	overlay_box.add_child(make_label("遊び方", 26, Color(0.65, 0.95, 0.85)))
-	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。スリップストリーム等の追加ドローもコンボが条件。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・コンボ軸を意識すると組みやすい。表示の切り替え（強さ順／役割別／軸別）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。\n\n【実績】A0クリア、A5クリア、隠しステージ9クリア、A5の2回連続クリアで実績が解除される。タイトルの「実績」ボタンで確認でき、解除状況はセーブデータに残る。A5の連続クリア記録は、A5クリアを挟まない敗北やラン破棄で0に戻る。"
+	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。スリップストリーム等の追加ドローもコンボが条件。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・コンボ軸を意識すると組みやすい。表示の切り替え（おすすめ順／役割別／軸別／強さ順／発熱順／名前順）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。\n\n【実績】A0クリア、A5クリア、隠しステージ9クリア、A5の2回連続クリアで実績が解除される。タイトルの「実績」ボタンで確認でき、解除状況はセーブデータに残る。A5の連続クリア記録は、A5クリアを挟まない敗北やラン破棄で0に戻る。"
 	var l := make_label(text, 15)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overlay_box.add_child(l)
@@ -2053,6 +2559,7 @@ func start_tutorial() -> void:
 	set_bg("bg1")
 	add_log("チュートリアル開始！ 目標速度 30 に到達しよう")
 	add_log("ステップ1: %s" % TUTORIAL_HINTS[0])
+	prev_hand_count = 0
 	refresh_battle()
 
 func show_tutorial_clear() -> void:
