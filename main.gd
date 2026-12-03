@@ -3,7 +3,7 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.1"
+const VERSION := "1.2.2"
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
 const HAND_SIZE := 5
@@ -77,7 +77,7 @@ const TRAITS := {
 	"heat": {"name": "高温地帯", "desc": "カードを使うたび追加で温度+2"},
 	"road": {"name": "悪路", "desc": "ステージ開始時、山札にスラグ2枚が混ざる"},
 	"wind": {"name": "強風地帯", "desc": "効果強化による速度ボーナスが半減する"},
-	"long": {"name": "長距離コース", "desc": "初期手札-1、コンボによる追加ドローが効かない"},
+	"long": {"name": "長距離コース", "desc": "コンボによる追加ドローが効かない"},
 }
 const STAGE_TRAITS := {
 	"2": ["long"],
@@ -1082,8 +1082,6 @@ func start_stage() -> void:
 	var hand_size := HAND_SIZE
 	if run_bike == "holy":
 		hand_size = 10
-	if has_trait("long"):
-		hand_size -= 1
 	for i in hand_size:
 		draw_card()
 	add_log("―― ステージ%d: %s ―― 目標速度 %d" % [stage, STAGE_NAMES[stage_key()], target])
