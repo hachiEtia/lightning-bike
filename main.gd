@@ -3,7 +3,7 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.6"
+const VERSION := "1.2.7"
 const RESOLUTIONS: Array = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
@@ -1081,7 +1081,7 @@ func show_deckbuild() -> void:
 	build_start_btn = make_button("このデッキで出走", 19)
 	# 左: カードプール（小さめカードのグリッド、グループ見出しで折りたたみ可能）
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(760, 470)
+	scroll.custom_minimum_size = Vector2(796, 470)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_row.add_child(scroll)
 	var list := VBoxContainer.new()
@@ -1104,7 +1104,7 @@ func show_deckbuild() -> void:
 		if collapsed:
 			continue
 		var grid := GridContainer.new()
-		grid.columns = 5
+		grid.columns = 4
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1114,7 +1114,7 @@ func show_deckbuild() -> void:
 	# 右: 現在のデッキ + 操作ボタン
 	# カラムが縦に長くなるため、プールと同じ高さのスクロール内に収めて見切れを防ぐ
 	var side_scroll := ScrollContainer.new()
-	side_scroll.custom_minimum_size = Vector2(346, 470)
+	side_scroll.custom_minimum_size = Vector2(316, 470)
 	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_row.add_child(side_scroll)
 	var side := VBoxContainer.new()
@@ -1125,7 +1125,7 @@ func show_deckbuild() -> void:
 	var deck_panel := PanelContainer.new()
 	deck_panel.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.07, 0.1, 0.95)))
 	side.add_child(deck_panel)
-	build_deck_label.custom_minimum_size = Vector2(300, 300)
+	build_deck_label.custom_minimum_size = Vector2(272, 300)
 	deck_panel.add_child(build_deck_label)
 	build_start_btn.pressed.connect(start_run)
 	side.add_child(build_start_btn)
@@ -1193,21 +1193,117 @@ func show_deckbuild() -> void:
 	refresh_build()
 
 func make_pool_item(id: String) -> Control:
-	var item := VBoxContainer.new()
-	item.add_theme_constant_override("separation", 3)
-	var face := make_card_face(id, POOL_W, "pool", int(CARDS[id]["cost"]) * 2)
-	build_faces[id] = face.get_meta("frame")
-	item.add_child(face)
-	var ctrls := HBoxContainer.new()
-	ctrls.add_theme_constant_override("separation", 6)
-	ctrls.alignment = BoxContainer.ALIGNMENT_CENTER
-	item.add_child(ctrls)
+	# プール専用カード：全カード完全同サイズ（縦4：横3）に統一し、内部を
+	# 名前バナー／イラスト窓／本文エリア／投入枚数フッターの固定領域に分離する。
+	# 本文はエリア内クリップ付きなので、長い効果文でも他要素へはみ出さない。
+	var c: Dictionary = CARDS[id]
+	var tier := card_tier(id)
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(POOL_W, POOL_H)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := PanelContainer.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bw := 5 if tier == 2 else 4
+	frame.add_theme_stylebox_override("panel", card_frame_style(id, false, bw))
+	root.add_child(frame)
+	build_faces[id] = frame
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(vb)
+	# 名前バナー（固定高24）
+	var banner := PanelContainer.new()
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bst := StyleBoxFlat.new()
+	bst.bg_color = TIER_COLORS[tier].darkened(0.42)
+	bst.set_corner_radius_all(5)
+	bst.content_margin_left = 30
+	bst.content_margin_right = 6
+	bst.content_margin_top = 3
+	bst.content_margin_bottom = 3
+	banner.add_theme_stylebox_override("panel", bst)
+	banner.custom_minimum_size = Vector2(0, 24)
+	vb.add_child(banner)
+	var brow := HBoxContainer.new()
+	brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brow.add_theme_constant_override("separation", 4)
+	banner.add_child(brow)
+	var name_label := make_label(str(c["name"]), 12, Color(0.97, 0.98, 1.0))
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	brow.add_child(name_label)
+	var tag := axis_tag(id)
+	if tag != "" and str(c["name"]).length() <= 6:
+		var tl := make_label(tag, 9, Color(0.75, 0.95, 1.0))
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brow.add_child(tl)
+	# イラスト窓（固定高26）
+	var motif: Array = CARD_MOTIFS.get(id, ["bolt", Color(0.7, 0.85, 1.0)])
+	var art := CardArt.new()
+	art.motif = str(motif[0])
+	art.main = motif[1]
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.custom_minimum_size = Vector2(0, 26)
+	vb.add_child(art)
+	# 本文エリア（残り全域を確保し、はみ出しはエリア内でクリップ）
+	var body := PanelContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.clip_contents = true
+	var pst := StyleBoxFlat.new()
+	pst.bg_color = Color(0.93, 0.89, 0.78)
+	pst.set_corner_radius_all(6)
+	pst.content_margin_left = 6
+	pst.content_margin_right = 6
+	pst.content_margin_top = 5
+	pst.content_margin_bottom = 5
+	body.add_theme_stylebox_override("panel", pst)
+	vb.add_child(body)
+	var pv := VBoxContainer.new()
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_theme_constant_override("separation", 2)
+	body.add_child(pv)
+	var sum_label := make_label(effect_summary(id), 11, Color(0.42, 0.28, 0.04))
+	sum_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sum_label.max_lines_visible = 4
+	pv.add_child(sum_label)
+	var dsc := make_label(str(c["desc"]), 10, Color(0.28, 0.27, 0.25))
+	dsc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dsc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dsc.max_lines_visible = 7
+	pv.add_child(dsc)
+	# 投入枚数フッター（固定高30：－ボタン／枚数／＋ボタンの専用行）
+	var footer := PanelContainer.new()
+	var fst := StyleBoxFlat.new()
+	fst.bg_color = Color(0.07, 0.09, 0.13, 0.95)
+	fst.set_corner_radius_all(5)
+	fst.content_margin_left = 4
+	fst.content_margin_right = 4
+	fst.content_margin_top = 1
+	fst.content_margin_bottom = 1
+	footer.add_theme_stylebox_override("panel", fst)
+	footer.custom_minimum_size = Vector2(0, 30)
+	vb.add_child(footer)
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 6)
+	frow.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_child(frow)
 	var minus := make_button("－", 14)
-	minus.custom_minimum_size = Vector2(30, 28)
+	minus.custom_minimum_size = Vector2(36, 28)
 	var plus := make_button("＋", 14)
-	plus.custom_minimum_size = Vector2(30, 28)
-	var cl := make_label("", 14, Color(1.0, 0.85, 0.4))
-	cl.custom_minimum_size = Vector2(44, 0)
+	plus.custom_minimum_size = Vector2(36, 28)
+	# フッター専用の薄型スタイル（通常ボタンの上下マージンでは28pxに収まらないため）
+	for b in [minus, plus]:
+		for state in [["normal", Color(0.10, 0.12, 0.17, 0.97)], ["hover", Color(0.18, 0.22, 0.30, 0.97)], ["pressed", Color(0.06, 0.08, 0.12, 0.97)], ["disabled", Color(0.07, 0.08, 0.10, 0.9)]]:
+			var bs := btn_style(state[1])
+			bs.content_margin_top = 0
+			bs.content_margin_bottom = 0
+			b.add_theme_stylebox_override(state[0], bs)
+	var cl := make_label("", 15, Color(1.0, 0.85, 0.4))
+	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	build_count_labels[id] = cl
@@ -1219,10 +1315,30 @@ func make_pool_item(id: String) -> Control:
 		if int(build_counts[id]) < max_copies_for(id) and build_total() < DECK_SIZE:
 			build_counts[id] = int(build_counts[id]) + 1
 			refresh_build())
-	ctrls.add_child(minus)
-	ctrls.add_child(cl)
-	ctrls.add_child(plus)
-	return item
+	frow.add_child(minus)
+	frow.add_child(cl)
+	frow.add_child(plus)
+	# コストオーブ（左上に重ねる：バナー左マージン30pxが表示領域）
+	var display_cost := int(c["cost"]) * 2
+	var orb := PanelContainer.new()
+	orb.name = "cost_orb"
+	orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	orb.custom_minimum_size = Vector2(30, 30)
+	orb.size = Vector2(30, 30)
+	orb.position = Vector2(-5, -5)
+	var ost := StyleBoxFlat.new()
+	ost.bg_color = Color(0.92, 0.5, 0.16) if display_cost > 0 else Color(0.35, 0.68, 0.42)
+	ost.set_corner_radius_all(15)
+	ost.border_color = Color(0.85, 0.68, 0.35)
+	ost.set_border_width_all(2)
+	orb.add_theme_stylebox_override("panel", ost)
+	var ol := make_label(str(display_cost), 14, Color(0.1, 0.08, 0.05))
+	ol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ol.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	orb.add_child(ol)
+	root.add_child(orb)
+	return root
 
 func refresh_build() -> void:
 	build_total_label.text = "現在の枚数: %d / %d" % [build_total(), DECK_SIZE]
@@ -1550,7 +1666,8 @@ func card_style(bg: Color, border: Color, width: int) -> StyleBoxFlat:
 # ---------------------------------------------------------------- カードの見た目（スレスパ風フレーム）
 const CARD_W := 168.0
 const CARD_H := 224.0
-const POOL_W := 140.0
+const POOL_W := 188.0
+const POOL_H := POOL_W * 4.0 / 3.0
 
 # カードごとのイラストモチーフ [モチーフ名, メインカラー]
 const CARD_MOTIFS := {
