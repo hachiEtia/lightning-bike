@@ -3,7 +3,7 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.9"
+const VERSION := "1.2.10"
 const RESOLUTIONS: Array = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
@@ -98,6 +98,18 @@ const BIKES := {
 	"flame": {"name": "フレイムバイク", "color": Color(1.0, 0.4, 0.3), "desc": "温度50未満は速度獲得×0.7と鈍いが、50以上で×1.2、80以上で×1.4。熱いほど速いギリギリ攻め仕様。", "lock": "アセンションA0クリアで解放"},
 	"frost": {"name": "フロストバイク", "color": Color(0.45, 0.75, 1.0), "desc": "救済仕様。目標速度-15%、開始温度10、冷却効果+50%。通常がクリアできない人向け。", "lock": ""},
 	"holy": {"name": "ホーリーバイク", "color": Color(1.0, 0.95, 0.6), "desc": "隠しバイク。目標速度×1.3と高いがコンボが効かない。その代わり初期手札10枚。", "lock": "隠しステージ9クリアで解放"},
+}
+
+# ---------------------------------------------------------------- レリック
+# Web版 RELICS と同じ定義（正本はWeb版）。ステージ4クリア時の不利イベント後に
+# 3種からランダムで1つを入手し、そのランの残り全ステージで有効。
+# ・ターボエンジン … 温度51以上で速度上昇量+30%（切り上げ・最低+1）／温度50以下でドローカードのドロー+1枚
+# ・高級バッテリー … コンボ条件 3枚ごと→2枚ごと／ただしコンボの速度ボーナス +5→+3
+# ・ハイパーラジエーター … 冷却カード使用時に追加で速度+3／ただし使用時の温度が10以下なら+5
+const RELICS := {
+	"turbo": {"name": "ターボエンジン", "desc": "エンジン温度が51以上のとき、カードの速度上昇量が30%増加する（切り上げ）。また、エンジン温度が50以下のときにドローカードを使うと、ドロー枚数が1枚増える。", "short": "温度51以上：速度上昇+30% ／ 温度50以下：ドロー+1枚"},
+	"battery": {"name": "高級バッテリー", "desc": "コンボボーナスの発生条件が1枚少なくなる（3枚ごと→2枚ごと）。ただし、コンボボーナスの速度上昇量が減少する（+5→+3）。", "short": "コンボ 2枚ごと（速度+3）"},
+	"radiator": {"name": "ハイパーラジエーター", "desc": "冷却カードを使用したとき、追加で速度を少し獲得する（通常は速度+3）。ただし、エンジン温度が10以下のときに冷却カードを使用すると、追加で獲得する速度は+5になる（温度11以上では+3のまま）。冷ます動きが、そのまま前進にもつながる。", "short": "冷却カード使用時：速度+3（温度10以下では+5）"},
 }
 
 # ---------------------------------------------------------------- 実績
@@ -219,6 +231,9 @@ var pending_pick_heat := 0             # 選択式の手札捨て: 元カード�
 var pending_pick_id := ""              # 選択式の手札捨て: 元カードのID
 var selected_bike := "lightning"       # タイトル/構築で選択中のバイク
 var run_bike := "lightning"            # 現在のランで使用中のバイク
+var run_relic := ""                     # このランで所持しているレリックID（""=なし。ステージ4クリア後の獲得イベントで入手、ラン開始時にリセット）
+var pending_pick_draw_bonus := 0        # 選択式ドロー（ギアチェンジ／トレードイン）へのターボエンジンのドロー+1
+var pending_pick_temp := 0              # 選択式ドローの使用時温度（ターボエンジンのログ用）
 var run_can_extra := false             # このランで隠しステージ9に突入できるか
 var run_traits: Dictionary = {}        # このランのステージ3〜6の特性割り当て {"3": "heat", ...}（ラン開始時にシャッフル）
 var bike_return := "title"             # バイク選択画面の戻り先
@@ -551,7 +566,7 @@ func build_ui() -> void:
 	top.add_child(stage_label)
 	gauge = ProgressBar.new()
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gauge.custom_minimum_size = Vector2(300, 30)
+	gauge.custom_minimum_size = Vector2(200, 30)
 	gauge.max_value = 100
 	gauge.value = 0
 	gauge.show_percentage = false
@@ -858,6 +873,7 @@ func save_run() -> void:
 		cfg.set_value("run", "route", route)
 		cfg.set_value("run", "perm_buff", perm_buff)
 		cfg.set_value("run", "bike", run_bike)
+		cfg.set_value("run", "relic", run_relic)
 		cfg.set_value("run", "can_extra", run_can_extra)
 		cfg.set_value("run", "traits", run_traits)
 		cfg.set_value("run", "deck", run_deck.duplicate())
@@ -885,6 +901,7 @@ func load_run_save() -> Dictionary:
 		"route": str(cfg.get_value("run", "route", "")),
 		"perm_buff": int(cfg.get_value("run", "perm_buff", 0)),
 		"bike": str(cfg.get_value("run", "bike", "lightning")),
+		"relic": str(cfg.get_value("run", "relic", "")),
 		"can_extra": bool(cfg.get_value("run", "can_extra", false)),
 		"traits": traits,
 		"deck": deck,
@@ -1435,6 +1452,7 @@ func resume_run(saved: Dictionary) -> void:
 	overclock_heat_extra = 0
 	run_a5_counted = int(saved.get("stage", 1)) >= 9
 	run_bike = str(saved.get("bike", "lightning"))
+	run_relic = str(saved.get("relic", ""))
 	selected_bike = run_bike
 	run_can_extra = bool(saved.get("can_extra", false))
 	run_traits = saved.get("traits", {})
@@ -1454,6 +1472,21 @@ func resume_run(saved: Dictionary) -> void:
 	run_slugs = 0
 	start_stage()
 
+# ---------------------------------------------------------------- レリック（Web版 relicDef / hasRelic / comboInterval / comboSpeedBonus と同じ）
+func has_relic(id: String) -> bool:
+	return run_relic == id
+
+func relic_def() -> Dictionary:
+	if run_relic == "" or not RELICS.has(run_relic):
+		return {}
+	return RELICS[run_relic]
+
+func combo_interval() -> int:
+	return 2 if has_relic("battery") else 3
+
+func combo_speed_bonus() -> int:
+	return 3 if has_relic("battery") else 5
+
 func start_run() -> void:
 	if run_active and not run_a5_counted:
 		reset_a5_streak()
@@ -1462,6 +1495,7 @@ func start_run() -> void:
 	overclock_heat_extra = 0
 	run_a5_counted = false
 	run_bike = selected_bike
+	run_relic = ""  # レリックはランごとにリセット（ステージ4クリア後の獲得イベントで入手）
 	run_can_extra = bool(get_persistent_flag("a5_cleared", false)) and selected_ascension >= 5
 	run_traits = roll_run_traits()
 	run_deck.clear()
@@ -1529,6 +1563,8 @@ func start_stage() -> void:
 	pending_discard_pick = false
 	pending_pick_mode = ""
 	pending_pick_mult = 1
+	pending_pick_draw_bonus = 0
+	pending_pick_temp = 0
 	pending_pick_heat = 0
 	pending_pick_id = ""
 	cards_played = 0
@@ -1582,7 +1618,10 @@ func start_stage() -> void:
 	if run_bike == "holy":
 		add_log("ホーリーバイク：初期手札10枚。コンボボーナスは発生しない。")
 	else:
-		add_log("コンボ：3枚使うごとに速度+5＆1ドロー。連携カードは順番で伸びる。")
+		add_log("コンボ：%d枚使うごとに速度+%d＆1ドロー。連携カードは順番で伸びる。" % [combo_interval(), combo_speed_bonus()])
+	var rd0: Dictionary = relic_def()
+	if not rd0.is_empty():
+		add_log("レリック【%s】発動中：%s" % [str(rd0["name"]), str(rd0["short"])])
 	prev_hand_count = 0
 	refresh_battle()
 	save_run()
@@ -1651,7 +1690,11 @@ func refresh_battle() -> void:
 		stage_txt = "EXTRA STAGE"
 	if tutorial_mode:
 		stage_txt = "TUTORIAL"
-	stage_label.text = "%s  %s%s 【特性: %s】" % [stage_txt, STAGE_NAMES[stage_key()], route_txt, trait_names_text()]
+	var relic_chip := ""
+	if run_relic != "":
+		# 上部バーは1280幅でも既に一杯のため、短い「★名前」形式で表示する
+		relic_chip = " ★%s" % str(relic_def()["name"])
+	stage_label.text = "%s  %s%s 【特性: %s】%s" % [stage_txt, STAGE_NAMES[stage_key()], route_txt, trait_names_text(), relic_chip]
 	gauge.max_value = target
 	gauge.value = clampi(speed, 0, target)
 	if temp_gauge != null:
@@ -1678,15 +1721,21 @@ func refresh_battle() -> void:
 	if run_bike == "holy":
 		combo_txt = "（ホーリーバイク：コンボボーナスなし）"
 	elif cards_played > 0:
-		combo_txt = "（あと%d枚でボーナス）" % (3 - cards_played % 3)
+		combo_txt = "（あと%d枚でボーナス）" % (combo_interval() - cards_played % combo_interval())
 	info_label.text = "【目標】速度 %d 到達で突破\n現在速度: %d\nエンジン温度: %d/%d（発熱で100以上になるカードは使用不可）\nコンボ: %d連%s%s\n獲得強化: チューン%d段(+2/段)・永続+%d\n山札: %d枚 / 使用済み: %d枚\nスラグ総数: %d枚 / 0コスト使用: %d枚\nデッキ残り（ラン全体）: %d枚\nアセンション: A%d\nバイク: %s\nステージ特性: %s" % [target, speed, temperature, TEMP_MAX, cards_played, combo_txt, boost_txt, stage_buff, perm_buff, draw_pile.size(), played_pile.size(), slug_count(), zero_played, run_deck.size(), selected_ascension, bike_name(run_bike), trait_names_text()]
+	if run_relic != "":
+		var rd: Dictionary = relic_def()
+		info_label.text += "\nレリック: 【%s】%s" % [str(rd["name"]), str(rd["short"])]
 	if tutorial_mode:
 		info_label.text = "【チュートリアル】ステップ%d/%d ― %s\n" % [mini(tutorial_step + 1, TUTORIAL_HINTS.size()), TUTORIAL_HINTS.size(), TUTORIAL_HINTS[mini(tutorial_step, TUTORIAL_HINTS.size() - 1)]] + info_label.text
 	if pending_discard_pick:
 		if pending_pick_mode == "gear":
-			info_label.text = "【ギアチェンジ】捨てる手札をクリックで選んでください（選んだら2ドロー）\n" + info_label.text
+			info_label.text = "【ギアチェンジ】捨てる手札をクリックで選んでください（選んだら%dドロー）\n" % (2 * pending_pick_mult + pending_pick_draw_bonus) + info_label.text
 		else:
-			info_label.text = "【トレードイン】捨てる手札をクリックで選んでください（灰→1ドロー / 青→2ドロー / 黄→3ドロー）\n" + info_label.text
+			var tier_note := "（灰→1ドロー / 青→2ドロー / 黄→3ドロー）"
+			if pending_pick_draw_bonus > 0:
+				tier_note += "（ターボエンジン：ドロー+1）"
+			info_label.text = "【トレードイン】捨てる手札をクリックで選んでください%s\n" % tier_note + info_label.text
 	# 手札を扇形に並べる（使用不可カードは自動で一番右へ）
 	for c in hand_area.get_children():
 		c.queue_free()
@@ -1781,7 +1830,7 @@ func preview_gain(id: String) -> String:
 		"echo":
 			return str(4 + mini(last_gain, 14))
 		"burst":
-			return str(6 + (0 if run_bike == "holy" else (cards_played / 3) * 10))
+			return str(6 + (0 if run_bike == "holy" else (cards_played / combo_interval()) * 10))
 		"adren":
 			return str(1 + (7 if cards_played >= 4 else 0))
 		"over":
@@ -2348,6 +2397,10 @@ func pick_discard(idx: int) -> void:
 	else:
 		draw_n = 1 if id == "slug" else [1, 2, 3][card_tier(id)]
 	draw_n *= pending_pick_mult
+	# ターボエンジン：温度50以下で選択式ドローも+1（Web版 resolvePick の drawBonus と同じ）
+	draw_n += pending_pick_draw_bonus
+	if pending_pick_draw_bonus > 0:
+		add_log("ターボエンジン：ドロー+1（温度%d）" % pending_pick_temp)
 	for d in draw_n:
 		draw_card()
 	add_log("%s: %s を捨てて %d枚ドロー" % ["ギアチェンジ" if pending_pick_mode == "gear" else "トレードイン", CARDS[id]["name"], draw_n])
@@ -2356,6 +2409,8 @@ func pick_discard(idx: int) -> void:
 	pending_pick_mult = 1
 	pending_pick_heat = 0
 	pending_pick_id = ""
+	pending_pick_draw_bonus = 0
+	pending_pick_temp = 0
 	# Web版 resolvePick と同じく、選択解決後に共通の締め処理（コンボボーナス等）へ進む
 	finish_play(heat_paid)
 
@@ -2402,6 +2457,9 @@ func play_card(idx: int) -> void:
 	temperature += heat
 	if has_trait("heat"):
 		temperature += 2
+	# レリックの温度条件（ターボエンジン／ハイパーラジエーター）は、
+	# 発熱を払った直後・冷却適用前の温度で判定する（Web版の relicTemp と同じ）
+	var relic_temp := temperature
 	if int(c.get("speed_cost", 0)) > 0:
 		speed = maxi(0, speed - int(c["speed_cost"]))
 		add_log("%s: 速度-%dを温度管理に回した" % [str(c["name"]), int(c["speed_cost"])])
@@ -2447,7 +2505,7 @@ func play_card(idx: int) -> void:
 			gain += mini(prev_gain, 14)
 		"burst":
 			if run_bike != "holy":
-				gain += (prev_played / 3) * 10
+				gain += (prev_played / combo_interval()) * 10
 		"adren":
 			if prev_played >= 4:
 				gain += 7
@@ -2539,6 +2597,12 @@ func play_card(idx: int) -> void:
 			if fm != 1.0:
 				eff_gain = maxi(1, int(round(float(eff_gain) * fm)))
 				add_log("フレイムバイク: 温度帯補正で速度増加 ×%.1f" % fm)
+		# ターボエンジン：温度51以上で速度上昇量+30%（切り上げ・最低+1）。
+		# Web版と同じく、強化・バイク補正の後、オーバークロックの2倍の前に適用する
+		if has_relic("turbo") and relic_temp >= 51:
+			var tb_gain := maxi(1, int(ceil(float(eff_gain) * 0.3)))
+			eff_gain += tb_gain
+			add_log("ターボエンジン +%d（温度%dで速度上昇+30%%）" % [tb_gain, relic_temp])
 		if mult > 1:
 			eff_gain *= 2
 			add_log("オーバークロック: 効果2倍！", true)
@@ -2554,6 +2618,18 @@ func play_card(idx: int) -> void:
 	if cool_amount > 0:
 		temperature = maxi(0, temperature - cool_amount)
 		add_log("冷却 -%d → 温度 %d" % [cool_amount, temperature])
+	# ハイパーラジエーター：冷却カード使用時に追加で速度+3（使用時の温度が10以下なら+5）。
+	# Web版と同じく、判定温度は発熱直後・冷却適用前の relic_temp を使い、
+	# オーバークロックの2倍の後に加算する（2倍の対象外）
+	if has_relic("radiator") and int(c.get("cool", 0)) > 0:
+		var rad_gain := 5 if relic_temp <= 10 else 3
+		speed += rad_gain
+		eff_gain += rad_gain
+		last_gain = eff_gain
+		var rad_note := "／温度%dで通常 +3" % relic_temp
+		if relic_temp <= 10:
+			rad_note = "／温度%dで低温ボーナス +5" % relic_temp
+		add_log("ハイパーラジエーター +%d（冷却カード使用%s）" % [rad_gain, rad_note])
 	if str(c["special"]) == "thermalfull":
 		var consume := mini(temperature, int(c.get("peak_consume", 30)))
 		temperature -= consume
@@ -2626,6 +2702,8 @@ func play_card(idx: int) -> void:
 				pending_pick_mult = mult
 				pending_pick_heat = heat
 				pending_pick_id = id
+				pending_pick_draw_bonus = 1 if has_relic("turbo") and relic_temp <= 50 else 0
+				pending_pick_temp = relic_temp
 				pick_pending = true
 				draw_n = 0
 				add_log("ギアチェンジ: 捨てるカードをクリックで選んでください")
@@ -2636,11 +2714,17 @@ func play_card(idx: int) -> void:
 				pending_pick_mult = mult
 				pending_pick_heat = heat
 				pending_pick_id = id
+				pending_pick_draw_bonus = 1 if has_relic("turbo") and relic_temp <= 50 else 0
+				pending_pick_temp = relic_temp
 				pick_pending = true
 				draw_n = 0
 				add_log("トレードイン: 捨てるカードをクリックで選んでください")
 	if mult > 1 and draw_n > 0:
 		draw_n *= 2
+	# ターボエンジン：温度50以下でドローカードのドロー枚数+1（Web版と同じ）
+	if has_relic("turbo") and relic_temp <= 50 and draw_n > 0:
+		draw_n += 1
+		add_log("ターボエンジン：ドロー+1（温度%d）" % relic_temp)
 	for d in draw_n:
 		draw_card()
 	# --- スラグ/トークンの追加 ---
@@ -2683,14 +2767,18 @@ func play_card(idx: int) -> void:
 func finish_play(heat_paid: int) -> void:
 	if heat_paid == 0:
 		zero_played += 1
-	# コンボボーナス：3枚使うごとに速度+5＆1ドロー
+	# コンボボーナス：通常は3枚使うごとに速度+5＆1ドロー。
+	# 高級バッテリー所持時は2枚ごとに速度+3＆1ドローになる（Web版 finishPlay と同じ）
 	# （ホーリーバイクはコンボ不可のため発生しない／長距離コースではドローなし）
-	if run_bike != "holy" and cards_played > 0 and cards_played % 3 == 0:
-		speed += 5
+	if run_bike != "holy" and cards_played > 0 and cards_played % combo_interval() == 0:
+		var cb_spd := combo_speed_bonus()
+		speed += cb_spd
 		var hand_before := hand.size()
 		if not has_trait("long"):
 			draw_card()
-		var combo_msg := "★ コンボボーナス！ %d連コンボ達成：速度 +5 → %d" % [cards_played, speed]
+		var combo_msg := "★ コンボボーナス！ %d連コンボ達成：速度 +%d → %d" % [cards_played, cb_spd, speed]
+		if has_relic("battery"):
+			combo_msg += "（高級バッテリー：%d枚ごと／速度+%d）" % [combo_interval(), cb_spd]
 		if has_trait("long"):
 			combo_msg += "（長距離コース：ドローなし）"
 		elif hand.size() > hand_before:
@@ -2765,11 +2853,35 @@ func event_shell(title: String, color: Color) -> void:
 	set_bg(STAGE_BG[stage_key()])
 
 func after_event() -> void:
+	# ステージ4クリア時は、不利イベントの後にレリック獲得イベントが発生する（1ランに1回だけ）
+	if stage == 4 and run_relic == "":
+		show_relic_event()
+		return
 	if stage == 2 and route == "":
 		show_route_choice()
 		return
 	stage += 1
 	start_stage()
+
+# レリック獲得イベント：3種の中からランダムで1つを入手する（選択式ではない）。
+# 入手したレリックはこのランの残り全ステージで有効になる（Web版 showRelicEvent と同じ）
+func show_relic_event() -> void:
+	var ids: Array = ["turbo", "battery", "radiator"]
+	var picked: String = ids[rng.randi_range(0, ids.size() - 1)]
+	run_relic = picked
+	var r: Dictionary = RELICS[picked]
+	event_shell("★ RELIC GET ★ ― レリックを手に入れた！", Color(1.0, 0.85, 0.4))
+	overlay_box.add_child(make_label("ステージ4を突破した走者の前に、古代のバイクパーツが姿を現した。\n3種の中からランダムで1つが授けられます ― 今回手に入れたのは…", 15))
+	overlay_box.add_child(make_label("【%s】" % str(r["name"]), 24, Color(1.0, 0.85, 0.4)))
+	var dl := make_label(str(r["desc"]), 15)
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	overlay_box.add_child(dl)
+	overlay_box.add_child(make_label("このレリックは、このランの残り全ステージ（ステージ5以降）でずっと効き続けます。バトル画面上部の「レリック」表示と情報パネルで、いつでも効果を確認できます。", 14))
+	var b := make_button("レリックを受け取ってステージ5へ", 18)
+	b.pressed.connect(func() -> void:
+		stage += 1
+		start_stage())
+	overlay_box.add_child(b)
 
 func show_good_event() -> void:
 	event_shell("ステージ%d クリア ― 有利イベント" % stage, Color(0.65, 0.95, 0.85))
@@ -2937,6 +3049,9 @@ func show_game_clear() -> void:
 	if not ach_toast_lines.is_empty():
 		msg += "\n【実績解除】%s" % " / ".join(ach_toast_lines)
 		ach_toast_lines.clear()
+	if run_relic != "":
+		var rd: Dictionary = relic_def()
+		msg += "\n所持レリック：「%s」― %s" % [str(rd["name"]), str(rd["short"])]
 	overlay_box.add_child(make_label(msg, 17))
 	var b := make_button("タイトルに戻る", 18)
 	b.pressed.connect(show_title)
@@ -3126,7 +3241,9 @@ func show_howto() -> void:
 	clear_overlay()
 	overlay_box.custom_minimum_size = Vector2(680, 0)
 	overlay_box.add_child(make_label("遊び方", 26, Color(0.65, 0.95, 0.85)))
-	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うと発熱でエンジン温度が上がり、発熱で温度が100以上になるカードは使えなくなる。冷却カードで温度を管理しよう。\n\n【コンボ】カードを3枚使うごとにコンボボーナス（速度+5＆1ドロー）が自動で発生する（ホーリーバイクでは発生しない／長距離コースではドローなし）。コンボドローは3枚以上使った後、バーストエンドはコンボボーナスの発生回数で伸びる。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・手札軸・熱連携軸などを意識すると組みやすい。表示の切り替え（おすすめ順／役割別／軸別／強さ順／発熱順／名前順）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（2択、たまに3択）、偶数ステージの後は不利なイベントが発生する（たまに2択からマシな方を選べる）。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。A1：目標速度+15%／A2：開始速度-3／A3：各ステージ開始時にデッキから1枚失われる／A4：ステージ5以降は全カードの発熱+1／A5：各ステージ開始時にスラグ2枚が混入する。\n\n【実績】A0クリア、A5クリア、隠しステージ9クリア、A5の2回連続クリアで実績が解除される。タイトルの「実績」ボタンで確認でき、解除状況はセーブデータに残る。A5の連続クリア記録は、A5クリアを挟まない敗北やラン破棄で0に戻る。"
+	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うと発熱でエンジン温度が上がり、発熱で温度が100以上になるカードは使えなくなる。冷却カードで温度を管理しよう。\n\n【コンボ】カードを3枚使うごとにコンボボーナス（速度+5＆1ドロー）が自動で発生する（ホーリーバイクでは発生しない／長距離コースではドローなし）。コンボドローは3枚以上使った後、バーストエンドはコンボボーナスの発生回数で伸びる。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・手札軸・熱連携軸などを意識すると組みやすい。表示の切り替え（おすすめ順／役割別／軸別／強さ順／発熱順／名前順）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（2択、たまに3択）、偶数ステージの後は不利なイベントが発生する（たまに2択からマシな方を選べる）。ステージ2の後にはルート選択。
+
+【レリック】ステージ4をクリアすると、不利イベントの後にレリック獲得イベントが発生し、3種の中からランダムで1つを手に入れる。レリックはそのランの残り全ステージで効き続け、バトル画面上部の「レリック」表示と情報パネルで確認できる。ターボエンジンは温度51以上のときカードの速度上昇量が30%増加（切り上げ）し、温度50以下のときドローカードのドロー枚数が+1される。高級バッテリーはコンボボーナスの発生条件が3枚ごと→2枚ごとになる代わりに、コンボボーナスの速度上昇量が+5→+3になる。ハイパーラジエーターは冷却カードを使うたびに追加で速度+3を得る（エンジン温度が10以下のときに冷却カードを使うと+5）。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。A1：目標速度+15%／A2：開始速度-3／A3：各ステージ開始時にデッキから1枚失われる／A4：ステージ5以降は全カードの発熱+1／A5：各ステージ開始時にスラグ2枚が混入する。\n\n【実績】A0クリア、A5クリア、隠しステージ9クリア、A5の2回連続クリアで実績が解除される。タイトルの「実績」ボタンで確認でき、解除状況はセーブデータに残る。A5の連続クリア記録は、A5クリアを挟まない敗北やラン破棄で0に戻る。"
 	var l := make_label(text, 15)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overlay_box.add_child(l)
@@ -3143,6 +3260,7 @@ func start_tutorial() -> void:
 	tutorial_step = 0
 	run_active = false
 	run_bike = "lightning"
+	run_relic = ""  # チュートリアルはレリックなしで固定（コンボは通常の3枚ごと）
 	stage = 1
 	route = ""
 	target = 35
@@ -3158,6 +3276,8 @@ func start_tutorial() -> void:
 	pending_discard_pick = false
 	pending_pick_mode = ""
 	pending_pick_mult = 1
+	pending_pick_draw_bonus = 0
+	pending_pick_temp = 0
 	overclock_heat_extra = 0
 	cards_played = 0
 	last_gain = 0
