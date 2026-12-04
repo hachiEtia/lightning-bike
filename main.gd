@@ -3,15 +3,15 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.7"
+const VERSION := "1.2.8"
 const RESOLUTIONS: Array = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
 const HAND_SIZE := 5
 const DECK_SIZE := 30
 const MAX_COPIES := 3
-const TIER_WEAK: Array = ["accel", "slip", "pit", "tune", "slug", "spark", "feather", "chibi", "coolant", "topcycle"]
-const TIER_STRONG: Array = ["nitro", "overheat", "allout", "twin", "redzone", "gamble", "recycle", "lastgear", "watercool", "pitload", "heatex"]
+const TIER_WEAK: Array = ["accel", "shift", "quick", "adren", "drift", "coolant", "spark", "tailwind", "icecore", "topcycle", "chibi"]
+const TIER_STRONG: Array = ["turbo", "tune", "full", "redzone", "thunder", "chain", "burst", "over", "recycle", "lastgear", "thermal", "meltdown", "handturbo", "thunderpeak", "radiator", "swarm", "heavydraw", "reload", "heatswap"]
 const TIER_NAMES: Array = ["弱", "普通", "強"]
 const TIER_COLORS: Array = [Color(0.62, 0.62, 0.66), Color(0.4, 0.62, 1.0), Color(1.0, 0.84, 0.3)]
 const BRASS := Color(0.72, 0.55, 0.25)
@@ -21,57 +21,76 @@ const GOLD := Color(1.0, 0.85, 0.4)
 # gain: 基本の速度増加 / draw: ドロー枚数 / buff: このステージ中の効果強化
 # junk_add: デッキに加わるスラグ / special: 特殊効果ID
 const CARDS := {
-	"accel":   {"name": "アクセル", "cost": 1, "gain": 4, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "desc": "速度+4。デメリットなしの基本カード。"},
-	"gear":    {"name": "ギアアップ", "cost": 2, "gain": 8, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "desc": "速度+8。堅実な中核。"},
-	"slip":    {"name": "スリップストリーム", "cost": 1, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "special": "slipbonus", "desc": "1枚ドロー。コンボ3以上なら追加で1枚ドロー。"},
-	"nib":     {"name": "小回りターン", "cost": 1, "gain": 4, "draw": 0, "buff": 0, "junk_add": 0, "special": "discount1", "desc": "速度+4。次のカードの熱コスト-2。"},
-	"tune":    {"name": "エンジン調整", "cost": 1, "gain": 0, "draw": 2, "buff": 0, "junk_add": 0, "special": "purge", "desc": "2枚ドロー。手札のスラグを全て除去する。"},
-	"recover": {"name": "リカバリー走行", "cost": 1, "gain": 0, "draw": 2, "buff": 0, "junk_add": 0, "special": "", "desc": "2枚ドロー。立て直し用。"},
-	"chain":   {"name": "チェーンドライブ", "cost": 2, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "chain", "desc": "速度 +(4+コンボ数×2)。コンボの要。"},
-	"wind":    {"name": "風読みアシスト", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "wind", "desc": "速度 +(3+効果強化×2)。強化が溜まるほど伸びる。"},
-	"draft":   {"name": "ドラフトブースト", "cost": 2, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "special": "draft", "desc": "速度+6。直前のカードの速度増加が7以上なら追加で+6。"},
-	"pit":     {"name": "ピットイン", "cost": 0, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "cool": 12, "special": "", "desc": "熱0。1枚ドロー、温度-12。"},
-	"turbo":   {"name": "過給ターボ", "cost": 2, "gain": 0, "draw": 0, "buff": 1, "junk_add": 0, "special": "", "desc": "このステージ中、速度増加効果+1（累積）。"},
-	"wallride": {"name": "ウォールライド", "cost": 3, "gain": 9, "draw": 0, "buff": 0, "junk_add": 0, "special": "discount2", "desc": "速度+9。次のカードの熱コスト-4。"},
-	"nitro":   {"name": "ニトロ噴射", "cost": 4, "gain": 14, "draw": 0, "buff": 0, "junk_add": 1, "special": "", "desc": "速度+14。ただしデッキにスラグ1枚が混ざる。"},
-	"scrap":   {"name": "スクラップ覚悟", "cost": 2, "gain": 0, "draw": 0, "buff": 3, "junk_add": 1, "special": "", "desc": "効果強化+3。ただしデッキにスラグ1枚が混ざる。"},
-	"gamble":  {"name": "ギャンブルラン", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "gamble", "desc": "速度 +(4〜18のランダム)。博打。"},
-	"burn":    {"name": "バーニングタイヤ", "cost": 2, "gain": 0, "draw": 3, "buff": 0, "junk_add": 0, "special": "", "desc": "3枚ドロー。手札を回すためのカード。"},
-	"overheat": {"name": "オーバーヒート", "cost": 5, "gain": 20, "draw": 0, "buff": 0, "junk_add": 2, "special": "", "desc": "速度+20。ただしデッキにスラグ2枚が混ざる。"},
-	"allout":  {"name": "フルスロットル", "cost": 5, "gain": 0, "draw": 3, "buff": 2, "junk_add": 0, "special": "", "desc": "3枚ドロー、効果強化+2。最大の準備カード。"},
-	"shiftup": {"name": "シフトアップ", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "shiftup", "desc": "速度 +(3+コンボ数)。つなぐほど伸びる連携の起点。"},
-	"endless": {"name": "エンドレスギア", "cost": 1, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "special": "endless", "desc": "1枚ドロー。コンボ4以上なら追加で1枚ドロー。"},
-	"redzone": {"name": "レッドゾーン", "cost": 3, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "special": "redzone", "desc": "速度+6。コンボ5以上で使うと追加で速度+8。"},
-	"twin":    {"name": "ツインターボ", "cost": 4, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "twin", "desc": "次のカードの速度増加が2倍になる。"},
-	"scrapyard": {"name": "スクラップヤード", "cost": 2, "gain": 0, "draw": 1, "buff": 0, "junk_add": 3, "special": "", "desc": "1枚ドロー。ただしスラグ3枚が混ざる。スラグ軸の燃料補給。"},
-	"junkpress": {"name": "ジャンクプレス", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "junkpress", "desc": "速度 +(2＋場のスラグ総数×3)。スラグが多いほど圧縮して速くなる。"},
-	"recycle":  {"name": "リサイクル炉", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "recycle", "desc": "手札と山札のスラグを全て燃やし、1枚につき速度+5。スラグ軸の切り札。"},
-	"burnout":  {"name": "バーンアウト", "cost": 1, "gain": 7, "draw": 0, "buff": 0, "junk_add": 0, "special": "burnout", "desc": "速度+7。山札を上から2枚捨てる。山札を削る軸の起点。"},
-	"feather":  {"name": "フェザーウェイト", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "feather", "desc": "速度+3。山札が8枚以下なら追加で+4。軽いほど速い。"},
-	"lastgear": {"name": "ラストギア", "cost": 2, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "lastgear", "desc": "速度 +((16－山札枚数)×2)。山札が尽きかけるほど爆発する切り札。"},
-	"spark":    {"name": "スパーク", "cost": 0, "gain": 2, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "desc": "熱0。速度+2。量産軸の基本パーツ。"},
-	"massprod": {"name": "量産ライン", "cost": 2, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "massprod", "desc": "山札に「ちびブースト」(熱0/速度+2)を3枚追加する。"},
-	"swarm":    {"name": "スウォームラン", "cost": 2, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "swarm", "desc": "速度 +(このステージで使った熱0カード数×5)。群れで押し切る。"},
-	"chibi":    {"name": "ちびブースト", "cost": 0, "gain": 2, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "desc": "量産ラインが生む小型ブースト。0コスト/速度+2。"},
-	"coolant": {"name": "クーラント注入", "cost": 0, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 18, "special": "", "desc": "熱0。温度-18。エンジンを冷やす基本の冷却カード。"},
-	"radiator": {"name": "ラジエーター", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 35, "special": "", "desc": "温度-35。しっかり冷やして走り続ける。"},
-	"vent":    {"name": "放熱フィン", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 0, "special": "vent", "desc": "速度10を放熱に回し温度-40（速度が足りなければ温度-20）。速度で温度を管理する。"},
-	"watercool": {"name": "水冷システム", "cost": 0, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 50, "special": "", "desc": "熱0。温度-50。冷却の切り札。"},
-	"thermo":  {"name": "サーモブースト", "cost": 4, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "thermo", "desc": "速度 +(現在の温度÷2)。熱いほど速い、高温域の主力。"},
-	"heatrun": {"name": "ヒートラン", "cost": 6, "gain": 26, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "desc": "速度+26。ただし熱コストが大きい。温度と引き換えの大加速。"},
-	"slug":    {"name": "スラグ", "cost": 1, "gain": 1, "draw": 0, "junk_add": 0, "special": "", "desc": "邪魔カード。速度+1しかない。"},
-	"overclock": {"name": "オーバークロック", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "overclock", "desc": "次に使うカードの効果（速度・ドロー・冷却・強化）が2倍になる。使用するたび、このラン中は発熱コストが恒久的に+10（基本発熱3）。"},
-	"pitload": {"name": "ピットリロード", "cost": 2, "gain": 0, "draw": 4, "buff": 0, "junk_add": 0, "special": "pitload", "desc": "手札を全て山札に戻してシャッフルし、4枚ドロー。山札が15枚以下の時だけ使用できる。"},
-	"heatex":  {"name": "ヒートエクスチェンジ", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "heatex", "desc": "現在の温度と速度の数値を入れ替える。速度が100以上の時は使用できない。"},
-	"topcycle": {"name": "トップサイクル", "cost": 1, "gain": 0, "draw": 5, "buff": 0, "junk_add": 0, "special": "topcycle", "desc": "山札の上から5枚を捨て、5枚ドローする。"},
-	"reboot":  {"name": "リブートドライブ", "cost": 2, "gain": 0, "draw": 3, "buff": 0, "junk_add": 0, "special": "reboot", "desc": "使用済みのカードを全て山札に戻してシャッフルし、3枚ドロー。使用するとこのカードはこのラン中恒久的に消去される。"},
-	"tradein": {"name": "トレードイン", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "tradein", "desc": "手札を1枚選んで捨て、そのカードのレアリティによってドローする（灰→1枚、青→2枚、黄→3枚）。"},
+	"accel":   {"name": "アクセル", "cost": 2, "gain": 5, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "tags": "基本", "desc": "速度+5。デメリットなしの基本カード。単発では目標に届きにくい。"},
+	"shift":   {"name": "シフトアップ", "cost": 3, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "special": "shiftzero", "tags": "基本・連携", "desc": "速度+6。手札に発熱0カードがあれば追加+4。軽いカードと組む変速ギア。アクセルの単純加速とは別物。"},
+	"quick":   {"name": "クイックターン", "cost": 0, "gain": 2, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "tags": "基本・発熱0", "desc": "発熱0で速度+2。小さいがタダ。"},
+	"drift":   {"name": "ドリフト", "cost": 2, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "special": "", "tags": "ドロー", "desc": "1ドロー。手札を回す。速度は上がらない。"},
+	"gear":    {"name": "ギアチェンジ", "cost": 0, "gain": 0, "draw": 2, "buff": 0, "junk_add": 0, "special": "gearfilter", "tags": "ドロー・整頓", "desc": "手札を1枚選んで捨ててから2ドロー。不要なカードを掘り替えたい時の整頓役（手札がなければそのまま2ドロー）。単純2ドローのフルスロットルとは別物。速度は上がらない。"},
+	"slip":    {"name": "スリップストリーム", "cost": 2, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 10, "special": "slip", "tags": "ドロー・条件・冷却", "desc": "手札が3枚以下なら2ドロー、そうでなければ1ドロー。さらに温度-10（風で冷ます）。速度は上がらない。"},
+	"turbo":   {"name": "ターボチャージ", "cost": 5, "gain": 15, "draw": 0, "buff": 0, "junk_add": 0, "special": "turboheat", "tags": "加速・熱連携", "desc": "速度+15。使用時の温度が50以上なら追加+6。熱が乗った時に本気を出すターボ。エコーリピートの種にも。"},
+	"nitro":   {"name": "ニトロブースト", "cost": 4, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "boost": 8, "special": "boost", "tags": "強化", "desc": "次のカードの速度獲得+8。速度は上がらない、加速の仕掛け用。"},
+	"tune":    {"name": "エンジンチューン", "cost": 2, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "power": 1, "special": "power", "tags": "強化・累積", "desc": "このステージ中、自分の速度獲得がすべて+2（累積）。速度は上がらない。"},
+	"limiter": {"name": "リミッター解除", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "disc_amt": 2, "disc_ch": 3, "special": "discount", "tags": "軽減", "desc": "次の3枚のカードの発熱-2。速度は上がらない。"},
+	"mirage":  {"name": "残像ダッシュ", "cost": 3, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "disc_amt": 3, "disc_ch": 1, "special": "discount", "tags": "ドロー・軽減", "desc": "1ドロー。次のカードの発熱-3。速度は上がらない。"},
+	"full":    {"name": "フルスロットル", "cost": 6, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "wheel", "tags": "ドロー・総入替", "desc": "手札を全て捨てて、捨てた枚数+1ドロー。手札を丸ごと入れ替える豪快なリフレッシュ。1〜2ドローのカードとは役割が違う。速度は上がらない。"},
+	"redzone": {"name": "レッドゾーン", "cost": 10, "gain": 30, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "tags": "加速・高発熱", "desc": "速度+30。ドローは付かない純粋な大加速。発熱10と引き換えに一気に稼ぐ。"},
+	"thunder": {"name": "サンダーストライク", "cost": 7, "gain": 20, "draw": 0, "buff": 0, "junk_add": 0, "special": "finisher", "tags": "加速・条件", "desc": "速度+20。使用時に目標の60%以上まで速度が残っていれば、さらに+8。"},
+	"chain":   {"name": "チェーンドライブ", "cost": 3, "gain": 4, "draw": 0, "buff": 0, "junk_add": 0, "special": "chain", "tags": "コンボ", "desc": "速度+4。使用済みカード1枚につき追加+2。細く長くつなぐ安定型（バーストエンドやグラビティプレスとは伸び方が違う）。"},
+	"draft":   {"name": "ドラフトブースト", "cost": 3, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "special": "draft", "tags": "コンボ", "desc": "速度+6。直前に使ったカードの速度獲得の半分（切捨て）を追加。大きな加速の直後に。"},
+	"relay":   {"name": "リレーシフト", "cost": 2, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "special": "relay", "tags": "コンボ・連携", "desc": "速度+6。3枚目以降の使用なら追加+4。コンボの継ぎ目に。"},
+	"sync":    {"name": "シンクロドライブ", "cost": 2, "gain": 4, "draw": 0, "buff": 0, "junk_add": 0, "special": "sync", "tags": "コンボ・連携", "desc": "速度+4。直前のカードがドロー付きなら追加+8、強化／軽減系なら追加+5。サポートの直後に撃つと伸びる。順番が命。"},
+	"echo":    {"name": "エコーリピート", "cost": 3, "gain": 4, "draw": 0, "buff": 0, "junk_add": 0, "special": "echo", "tags": "コンボ・連携", "desc": "速度+4。直前のカードの速度獲得をもう一度受ける（最大+14）。大加速の直後に撃つ。"},
+	"burst":   {"name": "バーストエンド", "cost": 6, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "special": "burst", "tags": "コンボ・フィニッシュ", "desc": "速度+6。コンボボーナスの発生回数（3枚ごと）×10を追加。枚数ではなくコンボを何周回したかで育つ、締めの一撃。"},
+	"adren":   {"name": "アドレナリン", "cost": 0, "gain": 1, "draw": 0, "buff": 0, "junk_add": 0, "special": "adren", "tags": "コンボ・発熱0", "desc": "発熱0で速度+1。5枚目以降の使用なら追加+7。終盤の継ぎ足しに。"},
+	"burnout": {"name": "バーンアウト", "cost": 0, "gain": 8, "draw": 0, "buff": 0, "junk_add": 1, "special": "", "tags": "加速・デメリット", "desc": "発熱0で速度+8。代わりに山札へスラグ1枚を混ぜてシャッフル。"},
+	"over":    {"name": "オーバードライブ", "cost": 8, "gain": 26, "draw": 0, "buff": 0, "junk_add": 1, "special": "overheat", "tags": "加速・デメリット・熱連携", "desc": "速度+26。使用時の温度が70以上なら追加+8。代わりに山札へスラグ1枚。熱い時ほど吹ける博打加速（低温時のバーンアウトとは別物）。"},
+	"scrapyard": {"name": "スクラップヤード", "cost": 1, "gain": 0, "draw": 1, "buff": 0, "junk_add": 2, "special": "", "tags": "スラグ・ドロー", "desc": "山札にスラグ2枚を混ぜてシャッフルし、1ドロー。スラグ軸の仕込み役。速度は上がらない。"},
+	"junkpress": {"name": "ジャンクプレス", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "slugpress", "tags": "スラグ・加速", "desc": "手札・山札・使用済みにあるスラグの総数×3の速度を得る。スラグを溜めるほど重い一撃。"},
+	"recycle": {"name": "リサイクル炉", "cost": 4, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "recycle", "tags": "スラグ・フィニッシュ", "desc": "手札と山札のスラグを全て燃やし、1枚につき速度+5。溜めたスラグを一気に燃料へ変える。"},
+	"purge":   {"name": "パージラン", "cost": 1, "gain": 7, "draw": 0, "buff": 0, "junk_add": 0, "shed": 2, "special": "shed", "tags": "圧縮・加速", "desc": "速度+7。山札の上から2枚を捨てる。山札を削って圧縮軸の条件を早める。"},
+	"feather": {"name": "フェザーウェイト", "cost": 2, "gain": 5, "draw": 0, "buff": 0, "junk_add": 0, "special": "feather", "tags": "圧縮・条件", "desc": "速度+5。山札が8枚以下なら追加+4。軽くなった車体は速い。"},
+	"lastgear": {"name": "ラストギア", "cost": 5, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "lastgear", "tags": "圧縮・フィニッシュ", "desc": "（16−山札の枚数）×2の速度を得る。山札が尽きかけた終盤に爆発する切り札。"},
+	"spark":   {"name": "スパーク", "cost": 0, "gain": 1, "draw": 0, "buff": 0, "junk_add": 0, "special": "sparkchain", "tags": "量産・発熱0・連携", "desc": "発熱0で速度+1。直前のカードも発熱0なら追加+5（連続点火）。クイックターンの単発+2とは違い、発熱0同士をつなぐ点火役。スウォームランの弾にもなる。"},
+	"massline": {"name": "量産ライン", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "add_token": 2, "special": "addtoken", "tags": "量産・生成", "desc": "山札に発熱0の「ちびブースト」を2枚追加してシャッフル。速度は上がらない、物量の仕込み用。"},
+	"swarm":   {"name": "スウォームラン", "cost": 4, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "swarm", "tags": "量産・フィニッシュ", "desc": "このステージで使った発熱0カード1枚につき速度+4。弱カードの群れで押し切る。"},
+	"coolant": {"name": "クーラント注入", "cost": 0, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 18, "special": "", "tags": "冷却", "desc": "エンジン温度-18。速度は上がらない、純粋な冷却。熱が限界に近い時の命綱。"},
+	"cruise":  {"name": "クルーズ走行", "cost": 0, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "cool": 20, "speed_cost": 6, "special": "speedcost", "tags": "冷却・速度消費", "desc": "速度-6と引き換えに温度-20＆1ドロー。稼いだ速度を温度管理に回す走り方。"},
+	"radiator": {"name": "放熱ラジエーター", "cost": 1, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "cool": 28, "special": "", "tags": "冷却・ドロー", "desc": "温度-28＆1ドロー。大きく冷まして手札も回す、冷却の主力。"},
+	"brakecool": {"name": "ブレーキ冷却", "cost": 0, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cool": 40, "speed_cost": 12, "special": "speedcost", "tags": "冷却・速度消費", "desc": "速度-12と引き換えに温度-40。速度を捨ててでもオーバーヒートを回避する最終冷却。"},
+	"thermal": {"name": "サーマルブースト", "cost": 6, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "thermal", "tags": "熱変換・加速", "desc": "現在のエンジン温度の半分（切捨て）の速度を得る。熱いエンジンほど速い、温度を速度に変える一撃。"},
+	"meltdown": {"name": "メルトダウン", "cost": 20, "gain": 38, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "tags": "加速・高発熱", "desc": "速度+38。代わりに発熱20で温度が大きく上がる。オーバーヒート寸前の博打加速。"},
+	"tailwind": {"name": "テールウィンド", "cost": 1, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "cool": 6, "special": "", "tags": "ドロー・冷却", "desc": "1ドロー＆温度-6。追い風で手札を回しながら冷ます純サポート。速度は上がらない。"},
+	"heatsink": {"name": "ヒートシンク", "cost": 2, "gain": 10, "draw": 0, "buff": 0, "junk_add": 0, "cool": 10, "special": "", "tags": "加速・冷却", "desc": "速度+10＆温度-10。冷ましながら加速する、熱管理と両立する加速。"},
+	"icecore": {"name": "アイスコア", "cost": 0, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "boost": 4, "cool": 12, "special": "boost", "tags": "強化・冷却", "desc": "温度-12。次のカードの速度獲得+4。冷やして次の一撃を研ぐ。速度は上がらない。"},
+	"leap":    {"name": "ライトニングリープ", "cost": 4, "gain": 13, "draw": 0, "buff": 0, "junk_add": 0, "special": "chase", "tags": "加速・追い上げ", "desc": "速度+13。目標まであと40以上残っている追い上げ局面なら追加+9。序盤〜中盤の跳躍で、終盤型のサンダーストライク（60%以上で+8）とは逆の役割。"},
+	"gravity": {"name": "グラビティプレス", "cost": 5, "gain": 4, "draw": 0, "buff": 0, "junk_add": 0, "special": "gravity", "tags": "コンボ・使用済み・熱量", "desc": "速度+4。使用済みカードの発熱合計の半分（切捨て）を追加。枚数ではなく、高コストカードを撃ち尽くした熱量で押し込む後半型。"},
+	"handturbo": {"name": "ハンドターボ", "cost": 3, "gain": 2, "draw": 0, "buff": 0, "junk_add": 0, "per_hand": 3, "special": "perhand", "tags": "手札・加速", "desc": "速度+2。残り手札1枚につき追加+3。手札を溜めてから撃つほど速い。ドロー軸と好相性。"},
+	"emptyrun": {"name": "エンプティラン", "cost": 2, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "empty_bonus": 10, "special": "emptyrun", "tags": "手札・フィニッシュ", "desc": "速度+6。これが最後の手札なら追加+10。手札を使い切る瞬間に爆発する。"},
+	"thunderpeak": {"name": "サンダーピーク", "cost": 8, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "peak_consume": 30, "special": "thermalfull", "tags": "熱変換・フィニッシュ・熱消費", "desc": "現在のエンジン温度と同量の速度を得て、熱を消費して温度-30。熱を丸ごと使い切る切り札（サーマルブーストは半分変換で熱を残す）。"},
+	"coolstreak": {"name": "クールストリーク", "cost": 2, "gain": 5, "draw": 0, "buff": 0, "junk_add": 0, "cold_bonus": 10, "cold_thresh": 35, "special": "coldstreak", "tags": "冷却・条件", "desc": "速度+5。使用時の温度が35以下なら追加+10。冷えたエンジンの鋭い加速。冷却軸と好相性。"},
+	"voltage": {"name": "ボルテージタンク", "cost": 3, "gain": 0, "draw": 1, "buff": 0, "junk_add": 0, "volt_ch": 3, "volt_amt": 4, "special": "voltage", "tags": "強化・使い切り・ドロー", "desc": "1ドロー。次の3枚の加速カードの速度獲得+4（使い切り型の集中強化）。永続累積のエンジンチューンとは別物。速度は上がらない。"},
+	"junkdraw": {"name": "ジャンクドロー", "cost": 0, "gain": 0, "draw": 2, "buff": 0, "junk_add": 1, "special": "", "tags": "スラグ・ドロー", "desc": "山札にスラグ1枚を混ぜてシャッフルし、2ドロー。汚してでも手札を回す。速度は上がらない。"},
+	"purgeturbo": {"name": "パージターボ", "cost": 3, "gain": 6, "draw": 0, "buff": 0, "junk_add": 0, "shed": 3, "special": "shedpower", "tags": "圧縮・加速・変動", "desc": "速度+6。山札の上から3枚を捨て、捨てたカードの発熱合計分を追加で速度+。固定+7のパージランと違い、重いカードを捨てるほど速い。"},
+	"swarmcall": {"name": "スウォームコール", "cost": 0, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "add_token": 1, "add_token_hand": 1, "special": "addtoken", "tags": "量産・生成・即時", "desc": "「ちびブースト」1枚を手札に直接加え、1枚を山札に混ぜる。即座に使える量産の号令。山札に2枚混ぜるだけの量産ラインとは別物。速度は上がらない。"},
+	"finalgear": {"name": "ファイナルギア", "cost": 6, "gain": 16, "draw": 0, "buff": 0, "junk_add": 0, "last_stand": 12, "special": "laststand", "tags": "圧縮・フィニッシュ", "desc": "速度+16。山札が4枚以下なら追加+12。山札の底で点火する最後のギア。"},
+	"heavydraw": {"name": "ヘビードロー", "cost": 2, "gain": 0, "draw": 3, "buff": 0, "junk_add": 0, "need_last_cost": 5, "special": "gate", "tags": "ドロー・条件（重コスト直後）", "desc": "【使用条件：直前に使ったカードの発熱が5以上】3ドロー。ターボやレッドゾーンなど重い一撃の直後にしか使えない、最強のドロー。条件を満たすまで使用不可。速度は上がらない。"},
+	"slimdraw": {"name": "ラストリゾート", "cost": 1, "gain": 0, "draw": 2, "buff": 0, "junk_add": 0, "cool": 14, "need_hand_max": 2, "special": "gate", "tags": "ドロー・条件（手札わずか）・冷却", "desc": "【使用条件：手札が2枚以下】2ドロー＆温度-14。手札が枯れかけた時だけ使える起死回生の補給。手札が多いうちは使用不可。速度は上がらない。"},
+	"chargedraw": {"name": "チャージドロー", "cost": 1, "gain": 0, "draw": 2, "buff": 0, "junk_add": 0, "need_hand_min": 6, "special": "gate", "tags": "ドロー・条件（手札たっぷり）", "desc": "【使用条件：手札が6枚以上】2ドロー。手札を溜め込んだ時だけさらに回せる貯蓄型ドロー。開始手札5枚のままでは使用不可。速度は上がらない。"},
+	"linkdraw": {"name": "コンボドロー", "cost": 0, "gain": 0, "draw": 2, "buff": 0, "junk_add": 0, "need_played_min": 3, "special": "gate", "tags": "ドロー・条件（コンボ中）", "desc": "【使用条件：このステージで3枚以上使用した後】2ドロー。コンボがつながり始めてからしか使えない継ぎ足しのドロー。速度は上がらない。"},
+	"overclock": {"name": "オーバークロック", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "overclock", "tags": "強化・倍化", "desc": "次に使うカードの効果（速度獲得・ドロー・冷却・強化量）を2倍にする。ただし使用するたび、このカードの発熱がこのラン中恒久的に+10される。速度は上がらない。"},
+	"reload":  {"name": "ピットリロード", "cost": 5, "gain": 0, "draw": 4, "buff": 0, "junk_add": 0, "need_deck_max": 15, "special": "returnhand", "tags": "ドロー・総入替・条件（山札わずか）", "desc": "【使用条件：山札が15枚以下】手札を全て山札に戻してシャッフルし、4ドロー。手札を丸ごと組み直す最終リロード。速度は上がらない。"},
+	"heatswap": {"name": "ヒートエクスチェンジ", "cost": 5, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "need_speed_below": 100, "special": "swapst", "tags": "熱変換・入替・条件", "desc": "【使用条件：速度が100未満】現在のエンジン温度と速度の数値を入れ替える。熱を速度に、速度を熱に変える禁じ手。"},
+	"topcycle": {"name": "トップサイクル", "cost": 2, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "cycle_top": 5, "special": "cycletop", "tags": "ドロー・圧縮", "desc": "山札の上から5枚を捨て、5ドロー。山札を一気に掘り進めて欲しいカードへ近づく。速度は上がらない。"},
+	"reboot":  {"name": "リブートドライブ", "cost": 3, "gain": 0, "draw": 3, "buff": 0, "junk_add": 0, "special": "reshuffle", "tags": "ドロー・再利用・消去", "desc": "使用済みのカードを全て山札に戻してシャッフルし、3ドロー。ただしこのカードは使用するとこのラン中恒久的に消去される（一度きりの再起動）。速度は上がらない。"},
+	"tradein": {"name": "トレードイン", "cost": 1, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "pickdraw", "tags": "ドロー・整頓", "desc": "手札を1枚選んで捨て、捨てたカードのレアリティによってドローする（灰色→1枚、青色→2枚、黄色→3枚）。眠っている強カードを手札回転に変える下取り。速度は上がらない。"},
+	"chibi":   {"name": "ちびブースト", "cost": 0, "gain": 3, "draw": 0, "buff": 0, "junk_add": 0, "special": "", "tags": "トークン・発熱0", "desc": "量産ラインが生んだ小型ブースター。発熱0で速度+3。"},
+	"slug":    {"name": "スラグ", "cost": 3, "gain": 0, "draw": 0, "buff": 0, "junk_add": 0, "special": "slugcard", "tags": "邪魔カード", "desc": "エンジンに詰まった異物。効果なし。使うと発熱+3で温度が上がるだけ。"},
 }
-const POOL: Array = ["accel", "gear", "slip", "nib", "tune", "recover", "chain", "wind", "draft", "pit", "turbo", "wallride", "nitro", "scrap", "gamble", "burn", "overheat", "allout", "shiftup", "endless", "redzone", "twin", "scrapyard", "junkpress", "recycle", "burnout", "feather", "lastgear", "spark", "massprod", "swarm", "coolant", "radiator", "vent", "watercool", "thermo", "heatrun", "overclock", "pitload", "heatex", "topcycle", "reboot", "tradein"]
-const RECOMMENDED := {"accel": 3, "gear": 2, "slip": 3, "nib": 1, "tune": 2, "recover": 2, "chain": 2, "wind": 0, "draft": 1, "pit": 3, "turbo": 1, "wallride": 0, "nitro": 1, "scrap": 0, "gamble": 0, "burn": 2, "overheat": 1, "allout": 1, "shiftup": 1, "endless": 2, "redzone": 0, "twin": 0, "scrapyard": 0, "junkpress": 0, "recycle": 0, "burnout": 0, "feather": 0, "lastgear": 0, "spark": 0, "massprod": 0, "swarm": 0, "coolant": 2, "radiator": 0, "vent": 0, "watercool": 0, "thermo": 0, "heatrun": 0}
-const PRESET_COMPRESS := {"burnout": 2, "feather": 3, "lastgear": 1, "slip": 3, "tune": 2, "recover": 2, "pit": 3, "burn": 2, "endless": 2, "accel": 3, "gear": 1, "chain": 2, "coolant": 2, "spark": 2}
-const PRESET_SLUG := {"scrapyard": 2, "junkpress": 2, "recycle": 1, "nitro": 1, "overheat": 1, "scrap": 2, "slip": 3, "tune": 3, "recover": 1, "pit": 3, "burn": 2, "endless": 1, "accel": 3, "coolant": 3, "chain": 2}
-const PRESET_MASS := {"spark": 3, "massprod": 2, "swarm": 2, "slip": 3, "tune": 3, "pit": 3, "recover": 2, "burn": 2, "endless": 2, "accel": 3, "coolant": 3, "gear": 2}
+const POOL: Array = ["accel", "shift", "quick", "drift", "gear", "slip", "turbo", "nitro", "tune", "limiter", "mirage", "full", "redzone", "thunder", "chain", "draft", "relay", "sync", "echo", "burst", "adren", "burnout", "over", "scrapyard", "junkpress", "recycle", "purge", "feather", "lastgear", "spark", "massline", "swarm", "coolant", "cruise", "radiator", "brakecool", "thermal", "meltdown", "tailwind", "heatsink", "icecore", "leap", "gravity", "handturbo", "emptyrun", "thunderpeak", "coolstreak", "voltage", "junkdraw", "purgeturbo", "swarmcall", "finalgear", "heavydraw", "slimdraw", "chargedraw", "linkdraw", "overclock", "reload", "heatswap", "topcycle", "reboot", "tradein"]
+const RECOMMENDED := {"accel": 3, "shift": 1, "drift": 3, "gear": 2, "slip": 2, "mirage": 1, "tailwind": 1, "radiator": 1, "cruise": 1, "heavydraw": 1, "linkdraw": 1, "turbo": 1, "tune": 1, "chain": 1, "relay": 2, "sync": 1, "echo": 1, "coolant": 2, "spark": 1, "feather": 1, "purge": 1, "quick": 1}
+const PRESET_COMPRESS := {"purge": 2, "purgeturbo": 2, "feather": 2, "lastgear": 1, "finalgear": 1, "drift": 3, "gear": 2, "slip": 2, "mirage": 1, "tailwind": 1, "radiator": 1, "linkdraw": 1, "accel": 3, "quick": 3, "coolant": 2, "relay": 1, "turbo": 1, "chain": 1}
+const PRESET_SLUG := {"scrapyard": 2, "junkpress": 2, "junkdraw": 2, "recycle": 1, "over": 1, "burnout": 2, "drift": 3, "gear": 2, "slip": 2, "linkdraw": 1, "chargedraw": 1, "accel": 3, "coolant": 3, "tailwind": 2, "radiator": 1, "turbo": 1, "relay": 1}
+const PRESET_MASS := {"massline": 2, "swarmcall": 2, "swarm": 1, "spark": 3, "quick": 3, "adren": 3, "drift": 3, "gear": 2, "slip": 1, "tailwind": 3, "linkdraw": 1, "coolant": 1, "relay": 1, "burst": 1, "tune": 1, "slimdraw": 2}
 
 # ---------------------------------------------------------------- バイク定義
 const BIKES := {
@@ -104,13 +123,12 @@ const STAGE_TRAITS := {
 }
 
 # ---------------------------------------------------------------- チュートリアル
-const TUTORIAL_SEQ: Array = ["accel", "coolant", "slip", "chain", "gear"]
+const TUTORIAL_SEQ: Array = ["accel", "coolant", "drift"]
 const TUTORIAL_HINTS: Array = [
 	"「アクセル」を使って加速しよう",
 	"「クーラント注入」でエンジンを冷やそう",
-	"「スリップストリーム」でカードを引こう",
-	"「チェーンドライブ」はコンボ数で伸びる。4枚目の今が好機",
-	"「ギアアップ」で仕上げ。目標速度30に届かせよう",
+	"「ドリフト」でカードを引こう（ドロー系は速度+0の純サポート）",
+	"残りの手札で目標30まで走り切ろう。「ヒートシンク」は冷ましながら加速できる",
 ]
 
 # ---------------------------------------------------------------- ステージ定義
@@ -177,8 +195,14 @@ var hand: Array = []
 var played_pile: Array = []
 var stage_buff := 0                    # このステージの効果強化
 var perm_buff := 0                     # ラン中の永続強化（イベント）
-var pending_discount := 0
-var pending_double := false
+var last_id := ""                      # 直前に使ったカードID（連携・条件判定用）
+var boost_next := 0                    # ニトロブースト等: 次のカードの速度獲得への上乗せ
+var volt_charges := 0                  # ボルテージタンク: 残りの強化回数
+var volt_amt := 4                      # ボルテージタンク: 1回あたりの上乗せ量
+var disc_amt := 0                      # リミッター解除等: 次の数枚の発熱軽減量
+var disc_charges := 0                  # 軽減が残っている枚数
+var pending_pick_mode := ""            # 捨てる手札の選択モード（"" / "gear" / "tier"）
+var pending_pick_mult := 1             # 選択解決時のドロー倍率（オーバークロック用）
 var pending_double_all := false        # オーバークロック: 次のカードの全効果2倍
 var overclock_heat_extra := 0          # オーバークロックのラン中恒久発熱コスト増
 var pending_discard_pick := false      # トレードイン等: 捨てる手札の選択待ち
@@ -258,7 +282,9 @@ func load_save() -> void:
 				if typeof(raw) == TYPE_DICTIONARY:
 					var d: Dictionary = {}
 					for cid in raw:
-						d[str(cid)] = int(raw[cid])
+						# 現在のプールに無いカード（旧バージョンのカード等）は読み込まない
+						if POOL.has(str(cid)):
+							d[str(cid)] = int(raw[cid])
 					deck_presets[str(key)] = d
 		if cfg.has_section("flags"):
 			for key in cfg.get_section_keys("flags"):
@@ -843,7 +869,9 @@ func load_run_save() -> Dictionary:
 		return {}
 	var deck: Array = []
 	for id in cfg.get_value("run", "deck", []):
-		deck.append(str(id))
+		# 現在のカード定義に無いカード（旧バージョンのカード等）は読み込まない
+		if CARDS.has(str(id)):
+			deck.append(str(id))
 	var traits: Dictionary = {}
 	var raw_traits: Variant = cfg.get_value("run", "traits", {})
 	if typeof(raw_traits) == TYPE_DICTIONARY:
@@ -988,34 +1016,51 @@ func max_copies_for(id: String) -> int:
 func effect_summary(id: String) -> String:
 	var c: Dictionary = CARDS[id]
 	var special_text := {
-		"chain": "速度 +(4+コンボ数×2)",
-		"wind": "速度 +(3+効果強化×2)",
-		"gamble": "速度 +4〜18（ランダム）",
-		"draft": "速度 +6（直前の増加7以上で追加+6）",
-		"shiftup": "速度 +(3+コンボ数)",
-		"redzone": "速度 +6（コンボ5以上で合計+14）",
-		"junkpress": "速度 +(2+場のスラグ総数×3)",
+		"shiftzero": "速度+6（手札に発熱0カードがあれば追加+4）",
+		"slip": "手札3枚以下なら2ドロー、他は1ドロー / 温度-10",
+		"turboheat": "速度+15（温度50以上で追加+6）",
+		"chain": "速度 +(4+使用済み枚数×2)",
+		"draft": "速度+6（直前の速度獲得の半分を追加）",
+		"relay": "速度+6（3枚目以降の使用なら追加+4）",
+		"sync": "速度+4（直前がドロー系で+8 / 強化・軽減系で+5）",
+		"echo": "速度+4（直前の速度獲得を反響、最大+14）",
+		"burst": "速度+6（コンボボーナス回数×10を追加）",
+		"adren": "速度+1（5枚目以降の使用なら追加+7）",
+		"overheat": "速度+26（温度70以上で追加+8）/ スラグ+1",
+		"slugpress": "速度 +(スラグ総数×3)",
 		"recycle": "手札と山札のスラグを全て燃やし、1枚につき速度+5",
-		"feather": "速度 +3（山札8枚以下なら合計+7）",
+		"shed": "速度+7 / 山札の上から2枚を捨てる",
+		"feather": "速度+5（山札8枚以下なら追加+4）",
 		"lastgear": "速度 +((16-山札枚数)×2)",
-		"swarm": "速度 +(このステージの熱0カード使用数×5)",
-		"burnout": "速度 +7 / 山札を上から2枚捨てる",
-		"massprod": "山札に「ちびブースト」(熱0/速度+2)を3枚追加",
-		"endless": "1枚ドロー（コンボ4以上で追加1枚）",
-		"twin": "次のカードの速度増加が2倍",
-		"purge": "手札のスラグを全て除去",
-		"discount1": "次のカードの熱コスト-2",
-		"discount2": "次のカードの熱コスト-4",
-		"slipbonus": "1枚ドロー（コンボ3以上で追加1枚）",
-		"vent": "速度10を放熱 → 温度-40（速度が足りなければ-20）",
-		"thermo": "速度 +(現在の温度÷2)",
+		"sparkchain": "速度+1（直前のカードも発熱0なら追加+5）",
+		"swarm": "速度 +(このステージの発熱0カード使用数×4)",
+		"thermal": "速度 +(現在の温度÷2)",
+		"thermalfull": "速度 +(現在の温度) / 熱を消費して温度-30",
+		"gravity": "速度+4（使用済みカードの発熱合計÷2を追加）",
+		"perhand": "速度+2（残り手札1枚につき追加+3）",
+		"emptyrun": "速度+6（これが最後の手札なら追加+10）",
+		"coldstreak": "速度+5（温度35以下なら追加+10）",
+		"shedpower": "速度+6 / 山札の上から3枚を捨て、その発熱合計分を追加",
+		"chase": "速度+13（目標まであと40以上なら追加+9）",
+		"finisher": "速度+20（目標の60%以上に到達していれば追加+8）",
+		"laststand": "速度+16（山札4枚以下なら追加+12）",
+		"gearfilter": "手札1枚を選んで捨てて2ドロー",
+		"pickdraw": "手札1枚を選んで捨て、そのレア度でドロー（灰1/青2/黄3）",
+		"wheel": "手札を全て捨てて、捨てた枚数+1ドロー",
 		"overclock": "次のカードの効果が2倍（使うたび発熱+10・ラン中永続）",
-		"pitload": "手札を全て山札に戻し4ドロー（山札15枚以下で使用可）",
-		"heatex": "温度と速度を入れ替え（速度100未満で使用可）",
-		"topcycle": "山札の上5枚を捨てて5ドロー",
-		"reboot": "使用済みを全て山札に戻し3ドロー（使うとこのカードは消去）",
-		"tradein": "手札1枚を選んで捨て、そのレア度でドロー（灰1/青2/黄3）",
+		"returnhand": "手札を全て山札に戻し4ドロー（山札15枚以下で使用可）",
+		"swapst": "温度と速度を入れ替え（速度100未満で使用可）",
+		"cycletop": "山札の上5枚を捨てて5ドロー",
+		"reshuffle": "使用済みを全て山札に戻し3ドロー（使うとこのカードは消去）",
 	}
+	if str(c["special"]) == "gate":
+		var gate_text := {
+			"heavydraw": "【条件：直前に使ったカードの発熱が5以上】3ドロー",
+			"slimdraw": "【条件：手札が2枚以下】2ドロー / 温度-14",
+			"chargedraw": "【条件：手札が6枚以上】2ドロー",
+			"linkdraw": "【条件：このステージで3枚以上使用した後】2ドロー",
+		}
+		return str(gate_text.get(id, "条件付きドロー"))
 	if special_text.has(str(c["special"])):
 		return str(special_text[str(c["special"])])
 	var parts: Array = []
@@ -1025,24 +1070,47 @@ func effect_summary(id: String) -> String:
 		parts.append("速度 +%d" % int(c["gain"]))
 	if int(c["draw"]) > 0:
 		parts.append("ドロー %d" % int(c["draw"]))
-	if int(c["buff"]) > 0:
-		parts.append("効果強化 +%d" % int(c["buff"]))
+	if int(c.get("boost", 0)) > 0:
+		parts.append("次の速度獲得 +%d" % int(c["boost"]))
+	if int(c.get("power", 0)) > 0:
+		parts.append("このステージ中、速度獲得すべて+2（累積）")
+	if int(c.get("disc_amt", 0)) > 0:
+		parts.append("次の%d枚の発熱-%d" % [int(c.get("disc_ch", 0)), int(c["disc_amt"])])
+	if int(c.get("volt_ch", 0)) > 0:
+		parts.append("次の%d枚の加速カードの速度獲得+%d" % [int(c["volt_ch"]), int(c.get("volt_amt", 4))])
+	if int(c.get("speed_cost", 0)) > 0:
+		parts.append("速度-%dと引換え" % int(c["speed_cost"]))
+	if int(c.get("add_token", 0)) > 0:
+		parts.append("ちびブースト +%d" % int(c["add_token"]))
 	if int(c["junk_add"]) > 0:
 		parts.append("スラグ +%d" % int(c["junk_add"]))
 	if parts.is_empty():
 		return "特殊効果"
 	return " / ".join(parts)
 
+# 軸タグ（Web版の軸分類と同じルール：タグと効果フラグから判定）
 func axis_tag(id: String) -> String:
-	var axes := {
-		"scrapyard": "スラグ軸", "junkpress": "スラグ軸", "recycle": "スラグ軸",
-		"nitro": "スラグ軸", "overheat": "スラグ軸", "scrap": "スラグ軸",
-		"burnout": "圧縮軸", "feather": "圧縮軸", "lastgear": "圧縮軸", "topcycle": "圧縮軸",
-		"spark": "量産軸", "massprod": "量産軸", "swarm": "量産軸",
-		"chain": "コンボ軸", "shiftup": "コンボ軸", "endless": "コンボ軸",
-		"redzone": "コンボ軸", "draft": "コンボ軸", "slip": "コンボ軸",
-	}
-	return str(axes.get(id, ""))
+	var c: Dictionary = CARDS[id]
+	var t := str(c.get("tags", ""))
+	if t.contains("スラグ"):
+		return "スラグ軸"
+	if t.contains("圧縮"):
+		return "圧縮軸"
+	if t.contains("量産"):
+		return "量産軸"
+	if str(c["special"]) in ["perhand", "emptyrun"] or t.begins_with("手札"):
+		return "手札軸"
+	if str(c["special"]) in ["thermal", "thermalfull"] or t.contains("熱変換") or t.contains("熱連携") or t.contains("高発熱"):
+		return "熱連携軸"
+	if int(c.get("cool", 0)) > 0 or t.contains("冷却"):
+		return "冷却軸"
+	if card_draws(id):
+		return "ドロー"
+	if card_role(id) == "combo":
+		return "コンボ・連携"
+	if int(c.get("boost", 0)) > 0 or int(c.get("power", 0)) > 0 or int(c.get("disc_amt", 0)) > 0 or int(c.get("volt_ch", 0)) > 0 or str(c["special"]) == "overclock":
+		return "強化・軽減"
+	return "基本・汎用"
 
 func show_deckbuild() -> void:
 	overlay.visible = true
@@ -1319,7 +1387,7 @@ func make_pool_item(id: String) -> Control:
 	frow.add_child(cl)
 	frow.add_child(plus)
 	# コストオーブ（左上に重ねる：バナー左マージン30pxが表示領域）
-	var display_cost := int(c["cost"]) * 2
+	var display_cost := int(c["cost"])
 	var orb := PanelContainer.new()
 	orb.name = "cost_orb"
 	orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1445,12 +1513,17 @@ func start_stage() -> void:
 	temperature += next_temp_bonus
 	next_temp_bonus = 0
 	stage_buff = 0
-	pending_discount = 0
-	pending_double = false
+	boost_next = 0
+	volt_charges = 0
+	disc_amt = 0
+	disc_charges = 0
 	pending_double_all = false
 	pending_discard_pick = false
+	pending_pick_mode = ""
+	pending_pick_mult = 1
 	cards_played = 0
 	last_gain = 0
+	last_id = ""
 	junk_generated = 0
 	zero_played = 0
 	draw_pile = run_deck.duplicate()
@@ -1489,23 +1562,35 @@ func global_cost_mod() -> int:
 	return m
 
 func effective_cost(id: String) -> int:
-	# 熱コスト: 基本はカードコスト×2。冷却カード以外は効果強化の分だけ追加で熱を持つ
+	# 熱コスト: カードの発熱（cost）がそのまま温度の上昇量。アセンション/イベントの
+	# 補正は1単位=発熱2で加算し、リミッター解除等の軽減が残っていれば差し引く
 	var c: Dictionary = CARDS[id]
-	if str(c["special"]) == "overclock":
-		# オーバークロックは基本発熱3＋使用するたびラン中恒久的に+10
-		return maxi(0, 3 + overclock_heat_extra + global_cost_mod() * 2 - pending_discount * 2)
-	var heat := maxi(0, int(c["cost"]) * 2 + global_cost_mod() * 2 - pending_discount * 2)
-	if int(c.get("cool", 0)) == 0:
-		heat += total_buff()
-	return heat
+	var heat := int(c["cost"]) + global_cost_mod() * 2
+	if id == "overclock":
+		# オーバークロックは使用するたびラン中恒久的に発熱+10
+		heat += overclock_heat_extra
+	if disc_charges > 0:
+		heat -= disc_amt
+	return maxi(0, heat)
 
 # 使用条件のあるカードの判定（条件を満たさない間は使えない）
 func card_usable(id: String) -> bool:
-	match str(CARDS[id]["special"]):
-		"pitload":
-			return draw_pile.size() <= 15
-		"heatex":
-			return speed < 100
+	var c: Dictionary = CARDS[id]
+	if int(c.get("speed_cost", 0)) > 0 and speed < int(c["speed_cost"]):
+		return false
+	if int(c.get("need_last_cost", 0)) > 0:
+		if last_id == "" or int(CARDS[last_id]["cost"]) < int(c["need_last_cost"]):
+			return false
+	if c.has("need_hand_max") and hand.size() > int(c["need_hand_max"]):
+		return false
+	if c.has("need_hand_min") and hand.size() < int(c["need_hand_min"]):
+		return false
+	if c.has("need_played_min") and cards_played < int(c["need_played_min"]):
+		return false
+	if c.has("need_deck_max") and draw_pile.size() > int(c["need_deck_max"]):
+		return false
+	if c.has("need_speed_below") and speed >= int(c["need_speed_below"]):
+		return false
 	return true
 
 # ---------------------------------------------------------------- バトル表示
@@ -1532,11 +1617,23 @@ func refresh_battle() -> void:
 			temp_fill.bg_color = Color(0.35, 0.8, 0.45)
 	speed_label.text = "速度 %d" % speed
 	target_label.text = "目標 %d（あと %d）" % [target, maxi(0, target - speed)]
-	info_label.text = "【目標】速度 %d 到達で突破\n現在速度: %d\nエンジン温度: %d/%d（100でオーバーヒート: 速度半分）\nコンボ: %d連%s\n効果強化: +%d\n山札: %d枚 / 使用済み: %d枚\nスラグ総数: %d枚 / 0コスト使用: %d枚\nデッキ残り（ラン全体）: %d枚\nアセンション: A%d\nバイク: %s\nステージ特性: %s" % [target, speed, temperature, TEMP_MAX, cards_played, (" / 次のカードの効果2倍" if pending_double_all else (" / 次の速度増加2倍" if pending_double else "")), total_buff(), draw_pile.size(), played_pile.size(), slug_count(), zero_played, run_deck.size(), selected_ascension, bike_name(run_bike), trait_names_text()]
+	var boost_txt := ""
+	if pending_double_all:
+		boost_txt = " / 次のカードの効果2倍"
+	elif boost_next > 0:
+		boost_txt = " / 次の速度獲得+%d" % boost_next
+	if volt_charges > 0:
+		boost_txt += " / ボルテージ残り%d回" % volt_charges
+	if disc_charges > 0:
+		boost_txt += " / 発熱-%d（残り%d枚）" % [disc_amt, disc_charges]
+	info_label.text = "【目標】速度 %d 到達で突破\n現在速度: %d\nエンジン温度: %d/%d（100でオーバーヒート: 速度半分）\nコンボ: %d連%s\n獲得強化: チューン%d段(+2/段)・永続+%d\n山札: %d枚 / 使用済み: %d枚\nスラグ総数: %d枚 / 0コスト使用: %d枚\nデッキ残り（ラン全体）: %d枚\nアセンション: A%d\nバイク: %s\nステージ特性: %s" % [target, speed, temperature, TEMP_MAX, cards_played, boost_txt, stage_buff, perm_buff, draw_pile.size(), played_pile.size(), slug_count(), zero_played, run_deck.size(), selected_ascension, bike_name(run_bike), trait_names_text()]
 	if tutorial_mode:
-		info_label.text = "【チュートリアル】ステップ%d/5 ― %s\n" % [mini(tutorial_step + 1, 5), TUTORIAL_HINTS[mini(tutorial_step, 4)]] + info_label.text
+		info_label.text = "【チュートリアル】ステップ%d/%d ― %s\n" % [mini(tutorial_step + 1, TUTORIAL_HINTS.size()), TUTORIAL_HINTS.size(), TUTORIAL_HINTS[mini(tutorial_step, TUTORIAL_HINTS.size() - 1)]] + info_label.text
 	if pending_discard_pick:
-		info_label.text = "【トレードイン】捨てる手札をクリックで選んでください（灰→1ドロー / 青→2ドロー / 黄→3ドロー）\n" + info_label.text
+		if pending_pick_mode == "gear":
+			info_label.text = "【ギアチェンジ】捨てる手札をクリックで選んでください（選んだら2ドロー）\n" + info_label.text
+		else:
+			info_label.text = "【トレードイン】捨てる手札をクリックで選んでください（灰→1ドロー / 青→2ドロー / 黄→3ドロー）\n" + info_label.text
 	# 手札を扇形に並べる（使用不可カードは自動で一番右へ）
 	for c in hand_area.get_children():
 		c.queue_free()
@@ -1605,20 +1702,39 @@ func refresh_battle() -> void:
 
 func preview_gain(id: String) -> String:
 	match id:
+		"shift":
+			var bonus := 0
+			for hid in hand:
+				if hid != id and int(CARDS[hid]["cost"]) == 0:
+					bonus = 4
+			return str(6 + bonus)
+		"turbo":
+			return str(15 + (6 if temperature >= 48 else 0))
 		"chain":
 			return str(4 + cards_played * 2)
-		"shiftup":
-			return str(3 + cards_played)
-		"redzone":
-			return "14" if cards_played >= 4 else "6"
-		"wind":
-			return str(3 + total_buff() * 2)
-		"gamble":
-			return "4〜18"
 		"draft":
-			return str(6 + (6 if last_gain >= 7 else 0))
+			return str(6 + last_gain / 2)
+		"relay":
+			return str(6 + (4 if cards_played >= 2 else 0))
+		"sync":
+			var sb := 0
+			if last_id != "":
+				var pc: Dictionary = CARDS[last_id]
+				if int(pc["draw"]) > 0 or str(pc["special"]) == "slip":
+					sb = 8
+				elif int(pc.get("boost", 0)) > 0 or int(pc.get("power", 0)) > 0 or int(pc.get("disc_amt", 0)) > 0 or int(pc.get("volt_ch", 0)) > 0:
+					sb = 5
+			return str(4 + sb)
+		"echo":
+			return str(4 + mini(last_gain, 14))
+		"burst":
+			return str(6 + (0 if run_bike == "holy" else (cards_played / 3) * 10))
+		"adren":
+			return str(1 + (7 if cards_played >= 4 else 0))
+		"over":
+			return str(26 + (8 if temperature >= 62 else 0))
 		"junkpress":
-			return str(2 + slug_count() * 3)
+			return str(slug_count() * 3)
 		"recycle":
 			var n := 0
 			for x in hand:
@@ -1629,13 +1745,40 @@ func preview_gain(id: String) -> String:
 					n += 1
 			return str(n * 5)
 		"feather":
-			return str(3 + (4 if draw_pile.size() <= 8 else 0))
+			return str(5 + (4 if draw_pile.size() <= 8 else 0))
 		"lastgear":
 			return str(maxi(0, 16 - draw_pile.size()) * 2)
 		"swarm":
-			return str(zero_played * 5)
-		"thermo":
+			return str(zero_played * 4)
+		"thermal":
 			return str(temperature / 2)
+		"thunderpeak":
+			return str(temperature)
+		"gravity":
+			var hsum := int(CARDS[id]["cost"])
+			for pid in played_pile:
+				hsum += int(CARDS[pid]["cost"])
+			return str(4 + hsum / 2)
+		"handturbo":
+			return str(2 + 3 * maxi(0, hand.size() - 1))
+		"emptyrun":
+			return str(6 + (10 if hand.size() <= 1 else 0))
+		"coolstreak":
+			return str(5 + (10 if temperature <= 35 else 0))
+		"finalgear":
+			return str(16 + (12 if draw_pile.size() <= 4 else 0))
+		"purgeturbo":
+			var psum := 0
+			var pn := mini(3, draw_pile.size())
+			for pi in pn:
+				psum += int(CARDS[draw_pile[draw_pile.size() - 1 - pi]]["cost"])
+			return str(6 + psum)
+		"leap":
+			return str(13 + (9 if target - speed >= 40 else 0))
+		"thunder":
+			return str(20 + (8 if float(speed) >= float(target) * 0.6 else 0))
+		"spark":
+			return str(1 + (5 if last_id != "" and int(CARDS[last_id]["cost"]) == 0 else 0))
 	return str(int(CARDS[id]["gain"]))
 
 # デッキ構築画面のカード行用（小型）スタイル
@@ -1672,50 +1815,69 @@ const POOL_H := POOL_W * 4.0 / 3.0
 # カードごとのイラストモチーフ [モチーフ名, メインカラー]
 const CARD_MOTIFS := {
 	"accel": ["bolt", Color(1.0, 0.85, 0.3)],
-	"gear": ["gear", Color(0.66, 0.78, 0.91)],
-	"slip": ["wind", Color(0.5, 0.91, 1.0)],
-	"nib": ["cycle", Color(0.56, 0.89, 0.75)],
+	"shift": ["gear", Color(0.56, 0.89, 1.0)],
+	"quick": ["bolt", Color(1.0, 0.95, 0.63)],
+	"drift": ["wind", Color(0.5, 0.91, 1.0)],
+	"gear": ["cycle", Color(0.5, 0.88, 0.54)],
+	"slip": ["wind", Color(0.66, 0.78, 1.0)],
+	"turbo": ["flame", Color(1.0, 0.62, 0.36)],
+	"nitro": ["star", Color(1.0, 0.82, 0.5)],
 	"tune": ["gauge", Color(1.0, 0.7, 0.36)],
-	"recover": ["clone", Color(0.5, 0.88, 0.54)],
-	"chain": ["link", Color(0.85, 0.85, 0.89)],
-	"wind": ["wind", Color(0.66, 0.78, 1.0)],
-	"draft": ["wind", Color(0.75, 0.6, 1.0)],
-	"pit": ["drop", Color(0.44, 0.89, 0.65)],
-	"turbo": ["gear", Color(1.0, 0.62, 0.36)],
-	"wallride": ["star", Color(1.0, 0.82, 0.5)],
-	"nitro": ["flame", Color(1.0, 0.48, 0.3)],
-	"scrap": ["box", Color(0.79, 0.63, 0.42)],
-	"gamble": ["dice", Color(1.0, 0.56, 0.7)],
-	"burn": ["flame", Color(1.0, 0.36, 0.22)],
-	"overheat": ["flame", Color(1.0, 0.27, 0.27)],
-	"allout": ["gauge", Color(1.0, 0.88, 0.4)],
-	"shiftup": ["gear", Color(0.56, 0.89, 1.0)],
-	"endless": ["cycle", Color(0.71, 0.6, 1.0)],
+	"limiter": ["gauge", Color(0.66, 0.78, 0.91)],
+	"mirage": ["wind", Color(0.75, 0.6, 1.0)],
+	"full": ["cycle", Color(1.0, 0.88, 0.4)],
 	"redzone": ["gauge", Color(1.0, 0.36, 0.36)],
-	"twin": ["clone", Color(1.0, 0.91, 0.66)],
+	"thunder": ["bolt", Color(1.0, 0.9, 0.4)],
+	"chain": ["link", Color(0.85, 0.85, 0.89)],
+	"draft": ["wind", Color(0.75, 0.6, 1.0)],
+	"relay": ["link", Color(0.56, 0.89, 1.0)],
+	"sync": ["link", Color(0.56, 0.89, 0.75)],
+	"echo": ["cycle", Color(0.71, 0.6, 1.0)],
+	"burst": ["star", Color(1.0, 0.48, 0.3)],
+	"adren": ["bolt", Color(1.0, 0.56, 0.7)],
+	"burnout": ["flame", Color(1.0, 0.63, 0.3)],
+	"over": ["flame", Color(1.0, 0.27, 0.27)],
 	"scrapyard": ["box", Color(0.79, 0.63, 0.42)],
 	"junkpress": ["press", Color(0.85, 0.7, 0.5)],
 	"recycle": ["recycle", Color(0.5, 0.88, 0.54)],
-	"burnout": ["flame", Color(1.0, 0.63, 0.3)],
+	"purge": ["cycle", Color(1.0, 0.7, 0.36)],
 	"feather": ["feather", Color(0.91, 0.96, 1.0)],
 	"lastgear": ["gear", Color(1.0, 0.88, 0.4)],
 	"spark": ["bolt", Color(1.0, 0.95, 0.63)],
-	"massprod": ["box", Color(0.66, 0.9, 0.63)],
+	"massline": ["box", Color(0.66, 0.9, 0.63)],
 	"swarm": ["clone", Color(0.63, 0.9, 0.85)],
 	"chibi": ["clone", Color(1.0, 0.85, 0.93)],
 	"coolant": ["drop", Color(0.44, 0.76, 1.0)],
+	"cruise": ["drop", Color(0.5, 0.91, 1.0)],
 	"radiator": ["fin", Color(0.56, 0.82, 1.0)],
-	"vent": ["fin", Color(1.0, 0.7, 0.36)],
-	"watercool": ["drop", Color(0.3, 0.65, 1.0)],
-	"thermo": ["thermo", Color(1.0, 0.54, 0.36)],
-	"heatrun": ["flame", Color(1.0, 0.42, 0.24)],
-	"slug": ["blob", Color(0.6, 0.6, 0.64)],
+	"brakecool": ["fin", Color(1.0, 0.7, 0.36)],
+	"thermal": ["thermo", Color(1.0, 0.54, 0.36)],
+	"meltdown": ["flame", Color(1.0, 0.36, 0.22)],
+	"tailwind": ["wind", Color(0.44, 0.89, 0.65)],
+	"heatsink": ["fin", Color(0.56, 0.82, 1.0)],
+	"icecore": ["drop", Color(0.62, 0.9, 1.0)],
+	"leap": ["bolt", Color(0.5, 0.91, 1.0)],
+	"gravity": ["press", Color(0.75, 0.6, 1.0)],
+	"handturbo": ["gauge", Color(0.5, 0.88, 0.54)],
+	"emptyrun": ["star", Color(0.56, 0.89, 1.0)],
+	"thunderpeak": ["thermo", Color(1.0, 0.85, 0.3)],
+	"coolstreak": ["bolt", Color(0.62, 0.9, 1.0)],
+	"voltage": ["bolt", Color(0.75, 0.6, 1.0)],
+	"junkdraw": ["box", Color(0.62, 0.62, 0.66)],
+	"purgeturbo": ["gear", Color(1.0, 0.62, 0.36)],
+	"swarmcall": ["clone", Color(0.66, 0.9, 0.63)],
+	"finalgear": ["gear", Color(1.0, 0.48, 0.3)],
+	"heavydraw": ["box", Color(0.4, 0.62, 1.0)],
+	"slimdraw": ["drop", Color(0.5, 0.88, 0.54)],
+	"chargedraw": ["gauge", Color(0.71, 0.6, 1.0)],
+	"linkdraw": ["link", Color(0.63, 0.9, 0.85)],
 	"overclock": ["bolt", Color(0.75, 0.6, 1.0)],
-	"pitload": ["cycle", Color(1.0, 0.88, 0.4)],
-	"heatex": ["swap", Color(1.0, 0.62, 0.48)],
+	"reload": ["cycle", Color(1.0, 0.88, 0.4)],
+	"heatswap": ["swap", Color(1.0, 0.62, 0.48)],
 	"topcycle": ["cycle", Color(0.66, 0.9, 1.0)],
 	"reboot": ["recycle", Color(0.56, 0.89, 1.0)],
 	"tradein": ["swap", Color(1.0, 0.85, 0.3)],
+	"slug": ["blob", Color(0.6, 0.6, 0.64)],
 }
 
 # イラスト窓: モチーフを図形で描く小さなキャンバス
@@ -1953,16 +2115,20 @@ func make_card_face(id: String, w: float, mode: String, display_cost: int) -> Co
 		if int(c.get("cool", 0)) > 0:
 			sub_lines.append("冷却 -%d" % int(c["cool"]))
 		match str(c["special"]):
-			"tradein":
+			"pickdraw":
 				sub_lines.append("手札1枚を選んで捨て→そのレア度でドロー")
-			"pitload":
+			"gearfilter":
+				sub_lines.append("手札1枚を選んで捨て→2ドロー")
+			"returnhand":
 				sub_lines.append("山札15枚以下の時だけ使用可（現在 %d枚）" % draw_pile.size())
-			"heatex":
+			"swapst":
 				sub_lines.append("速度100未満の時だけ使用可")
 			"overclock":
 				sub_lines.append("次のカードの効果2倍 / 発熱累計+%d" % overclock_heat_extra)
-			"reboot":
+			"reshuffle":
 				sub_lines.append("使うとこのカードは消去される")
+			"gate":
+				sub_lines.append(effect_summary(id))
 		if not sub_lines.is_empty():
 			var sl := make_label(" / ".join(sub_lines), 12, Color(0.12, 0.3, 0.44))
 			sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2115,7 +2281,7 @@ func make_card_button(idx: int, id: String) -> Control:
 			play_card(idx))
 	return b
 
-# トレードイン等で捨てる手札をクリックで選んだときの処理
+# ギアチェンジ/トレードイン等で捨てる手札をクリックで選んだときの処理
 func pick_discard(idx: int) -> void:
 	if not pending_discard_pick or idx < 0 or idx >= hand.size():
 		return
@@ -2123,10 +2289,17 @@ func pick_discard(idx: int) -> void:
 	var id: String = hand[idx]
 	hand.remove_at(idx)
 	played_pile.append(id)
-	var draw_n: int = [1, 2, 3][card_tier(id)]
+	var draw_n := 0
+	if pending_pick_mode == "gear":
+		draw_n = 2
+	else:
+		draw_n = 1 if id == "slug" else [1, 2, 3][card_tier(id)]
+	draw_n *= pending_pick_mult
 	for d in draw_n:
 		draw_card()
-	add_log("トレードイン: %s を捨てて %d枚ドロー" % [CARDS[id]["name"], draw_n])
+	add_log("%s: %s を捨てて %d枚ドロー" % ["ギアチェンジ" if pending_pick_mode == "gear" else "トレードイン", CARDS[id]["name"], draw_n])
+	pending_pick_mode = ""
+	pending_pick_mult = 1
 	refresh_battle()
 
 # ---------------------------------------------------------------- カード使用
@@ -2150,8 +2323,8 @@ func play_card(idx: int) -> void:
 		add_log("先に捨てるカードをクリックで選んでください")
 		return
 	var id: String = hand[idx]
-	if tutorial_mode:
-		var expected: String = TUTORIAL_SEQ[mini(tutorial_step, TUTORIAL_SEQ.size() - 1)]
+	if tutorial_mode and tutorial_step < TUTORIAL_SEQ.size():
+		var expected: String = TUTORIAL_SEQ[tutorial_step]
 		if id != expected:
 			add_log("チュートリアル: まずは「%s」を使おう" % CARDS[expected]["name"])
 			return
@@ -2160,47 +2333,74 @@ func play_card(idx: int) -> void:
 		return
 	var c: Dictionary = CARDS[id]
 	var heat := effective_cost(id)
-	var prev_last_gain := last_gain
-	var doubling_all := pending_double_all
-	pending_double_all = false
-	pending_discount = 0
+	# 軽減（リミッター解除等）はコスト計算の後に消費する
+	if disc_charges > 0:
+		disc_charges -= 1
+		if disc_charges == 0:
+			disc_amt = 0
+	var mult := 1
+	if pending_double_all:
+		mult = 2
+		pending_double_all = false
 	temperature += heat
 	if has_trait("heat"):
 		temperature += 2
+	if int(c.get("speed_cost", 0)) > 0:
+		speed = maxi(0, speed - int(c["speed_cost"]))
+		add_log("%s: 速度-%dを温度管理に回した" % [str(c["name"]), int(c["speed_cost"])])
 	hand.remove_at(idx)
 	played_pile.append(id)
 	cards_played += 1
 	if int(c["cost"]) == 0:
 		zero_played += 1
-	if c["special"] == "purge":
-		var purged := 0
-		var i := hand.size() - 1
-		while i >= 0:
-			if hand[i] == "slug":
-				hand.remove_at(i)
-				played_pile.append("slug")
-				purged += 1
-			i -= 1
-		if purged > 0:
-			add_log("スラグ %d枚を除去した" % purged)
+	var prev_played := cards_played - 1
+	var prev_id := last_id
+	var prev_gain := last_gain
+	# ヒートエクスチェンジ: 発熱を払ったうえで温度と速度を入れ替える
+	if str(c["special"]) == "swapst":
+		var old_speed := speed
+		speed = temperature
+		temperature = old_speed
+		add_log("ヒートエクスチェンジ: 温度と速度を入れ替えた（速度 %d / 温度 %d）" % [speed, temperature])
+	# --- 速度の計算（Web版 playCard と同じ算出順） ---
 	var gain := int(c["gain"])
-	match c["special"]:
+	var shed_done := false
+	match str(c["special"]):
+		"shiftzero":
+			for hid in hand:
+				if int(CARDS[hid]["cost"]) == 0:
+					gain += 4
+					break
+		"turboheat":
+			if temperature >= 50:
+				gain += 6
 		"chain":
-			gain = 4 if run_bike == "holy" else 4 + (cards_played - 1) * 2
-		"wind":
-			gain = 3 + total_buff() * 2
-		"gamble":
-			gain = rng.randi_range(4, 18)
+			gain += prev_played * 2
 		"draft":
-			gain = 6 + (6 if prev_last_gain >= 7 else 0)
-		"shiftup":
-			gain = 3 if run_bike == "holy" else 3 + (cards_played - 1)
-		"redzone":
-			gain = 6
-			if cards_played >= 5 and run_bike != "holy":
+			gain += prev_gain / 2
+		"relay":
+			if prev_played >= 2:
+				gain += 4
+		"sync":
+			if prev_id != "":
+				var pc: Dictionary = CARDS[prev_id]
+				if int(pc["draw"]) > 0 or str(pc["special"]) == "slip":
+					gain += 8
+				elif int(pc.get("boost", 0)) > 0 or int(pc.get("power", 0)) > 0 or int(pc.get("disc_amt", 0)) > 0 or int(pc.get("volt_ch", 0)) > 0:
+					gain += 5
+		"echo":
+			gain += mini(prev_gain, 14)
+		"burst":
+			if run_bike != "holy":
+				gain += (prev_played / 3) * 10
+		"adren":
+			if prev_played >= 4:
+				gain += 7
+		"overheat":
+			if temperature >= 70:
 				gain += 8
-		"junkpress":
-			gain = 2 + slug_count() * 3
+		"slugpress":
+			gain += slug_count() * 3
 		"recycle":
 			var burned := 0
 			var hi := hand.size() - 1
@@ -2215,137 +2415,212 @@ func play_card(idx: int) -> void:
 					draw_pile.remove_at(di)
 					burned += 1
 				di -= 1
-			gain = burned * 5
+			gain += burned * 5
 			if burned > 0:
 				add_log("リサイクル炉: スラグ %d枚を燃焼" % burned)
 		"feather":
-			gain = 3
 			if draw_pile.size() <= 8:
 				gain += 4
 		"lastgear":
-			gain = maxi(0, 16 - draw_pile.size()) * 2
+			gain += maxi(0, 16 - draw_pile.size()) * 2
 		"swarm":
-			gain = zero_played * 5
-		"thermo":
-			gain = temperature / 2
+			gain += zero_played * 4
+		"thermal":
+			gain += temperature / 2
+		"thermalfull":
+			gain += temperature
+		"gravity":
+			var hsum := 0
+			for pid in played_pile:
+				hsum += int(CARDS[pid]["cost"])
+			gain += hsum / 2
+		"perhand":
+			gain += int(c.get("per_hand", 3)) * hand.size()
+		"emptyrun":
+			if hand.is_empty():
+				gain += int(c.get("empty_bonus", 0))
+		"coldstreak":
+			if temperature <= int(c.get("cold_thresh", 35)):
+				gain += int(c.get("cold_bonus", 0))
+		"laststand":
+			if draw_pile.size() <= 4:
+				gain += int(c.get("last_stand", 0))
+		"chase":
+			if target - speed >= 40:
+				gain += 9
+		"finisher":
+			if float(speed) >= float(target) * 0.6:
+				gain += 8
+		"sparkchain":
+			if prev_id != "" and int(CARDS[prev_id]["cost"]) == 0:
+				gain += 5
+		"shedpower":
+			var spn := mini(int(c.get("shed", 0)), draw_pile.size())
+			var spsum := 0
+			for si in spn:
+				var sid: String = draw_pile.pop_back()
+				played_pile.append(sid)
+				spsum += int(CARDS[sid]["cost"])
+			gain += spsum
+			shed_done = true
+			if spn > 0:
+				add_log("パージターボ: 山札 %d枚を捨てて +%d" % [spn, spsum])
+	# 強化分の上乗せ（チューン/ブースト/ボルテージ。強風地帯では半減、永続強化は半減しない）
 	var eff_gain := 0
 	if gain > 0:
-		var buff_part := total_buff()
+		var enh := stage_buff * 2
+		if boost_next > 0:
+			enh += boost_next
+			boost_next = 0
+			add_log("ブースト消費: 次の速度獲得が上乗せされた")
+		if volt_charges > 0:
+			enh += volt_amt
+			volt_charges -= 1
 		if has_trait("wind"):
-			buff_part = buff_part / 2
-		eff_gain = gain + buff_part
-		if pending_double or doubling_all:
-			eff_gain *= 2
-			pending_double = false
-			add_log("オーバークロック: 効果2倍！" if doubling_all else "ツインターボ: 速度増加2倍！", true)
+			enh = enh / 2
+		eff_gain = gain + enh + perm_buff
 		if run_bike == "flame":
 			var fm := bike_gain_mult()
 			if fm != 1.0:
 				eff_gain = int(round(float(eff_gain) * fm))
 				add_log("フレイムバイク: 温度帯補正で速度増加 ×%.1f" % fm)
-		speed += eff_gain
+		if mult > 1:
+			eff_gain *= 2
+			add_log("オーバークロック: 効果2倍！", true)
+	speed += eff_gain
 	last_gain = eff_gain
-	if int(c["buff"]) > 0:
-		stage_buff += int(c["buff"]) * (2 if doubling_all else 1)
-	match c["special"]:
-		"discount1":
-			pending_discount = 1
-		"discount2":
-			pending_discount = 2
-		"overclock":
-			pending_double_all = true
-			overclock_heat_extra += 10
-			add_log("オーバークロック: 次のカードの効果が2倍に（発熱コスト累計+%d）" % overclock_heat_extra)
-		"pitload":
-			var returned := hand.size()
-			while not hand.is_empty():
-				draw_pile.append(hand.pop_back())
-			draw_pile.shuffle()
-			add_log("ピットリロード: 手札 %d枚を山札に戻してシャッフル" % returned)
-		"heatex":
-			var old_speed := speed
-			speed = temperature
-			temperature = old_speed
-			add_log("ヒートエクスチェンジ: 温度と速度を入れ替えた（速度 %d / 温度 %d）" % [speed, temperature])
-		"topcycle":
-			var discarded := 0
-			for t in 5:
-				if not draw_pile.is_empty():
-					played_pile.append(draw_pile.pop_back())
-					discarded += 1
-			add_log("トップサイクル: 山札の上から %d枚を捨てた" % discarded)
-		"reboot":
-			var back_n := played_pile.size()
-			for pid in played_pile:
-				draw_pile.append(pid)
-			played_pile.clear()
-			draw_pile.erase(id)
-			draw_pile.shuffle()
-			run_deck.erase(id)
-			add_log("リブートドライブ: 使用済み %d枚を山札に戻した。このカードは消去された" % back_n)
-		"tradein":
-			if hand.is_empty():
-				add_log("トレードイン: 捨てる手札がない")
-			else:
-				pending_discard_pick = true
-				add_log("トレードイン: 捨てるカードをクリックで選んでください")
-		"burnout":
-			for b in 2:
-				if not draw_pile.is_empty():
-					played_pile.append(draw_pile.pop_back())
-			add_log("バーンアウト: 山札を2枚捨てた（残り%d枚）" % draw_pile.size())
-		"massprod":
-			draw_pile.append("chibi")
-			draw_pile.append("chibi")
-			draw_pile.append("chibi")
-			draw_pile.shuffle()
-			add_log("量産ライン: ちびブースト3枚を山札に追加")
-	for j in int(c["junk_add"]):
-		draw_pile.append("slug")
-		junk_generated += 1
-	if int(c["junk_add"]) > 0:
-		draw_pile.shuffle()
-		add_log("デッキにスラグ %d枚が混ざった" % int(c["junk_add"]))
-	var draw_n := int(c["draw"])
-	if c["special"] == "slipbonus" and cards_played >= 3 and run_bike != "holy" and not has_trait("long"):
-		draw_n += 1
-	if c["special"] == "endless" and cards_played >= 4 and run_bike != "holy" and not has_trait("long"):
-		draw_n += 1
-	if c["special"] == "twin":
-		pending_double = true
-	if doubling_all and draw_n > 0:
-		draw_n *= 2
-	for d in draw_n:
-		draw_card()
+	last_id = id
+	# --- 冷却 ---
 	var cool_amount := int(c.get("cool", 0))
-	if c["special"] == "vent":
-		if speed >= 10:
-			speed -= 10
-			cool_amount = 40
-			add_log("放熱フィン: 速度10を放熱に回した")
-		else:
-			cool_amount = 20
-	if doubling_all and cool_amount > 0:
+	if mult > 1:
 		cool_amount *= 2
 	if cool_amount > 0 and run_bike == "frost":
 		cool_amount = int(round(float(cool_amount) * 1.5))
 	if cool_amount > 0:
 		temperature = maxi(0, temperature - cool_amount)
 		add_log("冷却 -%d → 温度 %d" % [cool_amount, temperature])
+	if str(c["special"]) == "thermalfull":
+		var consume := mini(temperature, int(c.get("peak_consume", 30)))
+		temperature -= consume
+		add_log("サンダーピーク: 熱を消費して温度 -%d" % consume)
+	# --- 強化・軽減・倍化の付与 ---
+	if int(c.get("boost", 0)) > 0:
+		boost_next += int(c["boost"]) * mult
+	if int(c.get("power", 0)) > 0:
+		stage_buff += int(c["power"]) * mult
+		add_log("エンジンチューン: このステージ中の速度獲得がすべて+2（累積 %d段）" % stage_buff)
+	if int(c.get("volt_ch", 0)) > 0:
+		volt_charges += int(c["volt_ch"])
+		volt_amt = int(c.get("volt_amt", 4))
+	if int(c.get("disc_amt", 0)) > 0:
+		disc_amt = int(c["disc_amt"])
+		disc_charges = int(c.get("disc_ch", 0))
+	if str(c["special"]) == "overclock":
+		pending_double_all = true
+		overclock_heat_extra += 10
+		add_log("オーバークロック: 次のカードの効果が2倍に（発熱コスト累計+%d）" % overclock_heat_extra)
+	# --- 山札操作系 ---
+	match str(c["special"]):
+		"cycletop":
+			var discarded := 0
+			for t in int(c.get("cycle_top", 5)):
+				if not draw_pile.is_empty():
+					played_pile.append(draw_pile.pop_back())
+					discarded += 1
+			add_log("トップサイクル: 山札の上から %d枚を捨てた" % discarded)
+		"returnhand":
+			var returned := hand.size()
+			while not hand.is_empty():
+				draw_pile.append(hand.pop_back())
+			draw_pile.shuffle()
+			add_log("ピットリロード: 手札 %d枚を山札に戻してシャッフル" % returned)
+		"reshuffle":
+			var back_n := 0
+			var self_removed := false
+			var keep: Array = []
+			for pid in played_pile:
+				if not self_removed and pid == id:
+					self_removed = true
+				else:
+					keep.append(pid)
+					back_n += 1
+			played_pile.clear()
+			for pid in keep:
+				draw_pile.append(pid)
+			draw_pile.shuffle()
+			run_deck.erase(id)
+			add_log("リブートドライブ: 使用済み %d枚を山札に戻した。このカードは消去された" % back_n)
+	# --- ドロー ---
+	var draw_n := int(c["draw"])
+	var pick_pending := false
+	match str(c["special"]):
+		"slip":
+			draw_n = 2 if hand.size() <= 3 else 1
+		"cycletop":
+			draw_n = int(c.get("cycle_top", 5))
+		"wheel":
+			var wn := hand.size()
+			while not hand.is_empty():
+				played_pile.append(hand.pop_back())
+			draw_n = wn + 1
+			add_log("フルスロットル: 手札を %d枚全て捨てた" % wn)
+		"gearfilter":
+			if not hand.is_empty():
+				pending_discard_pick = true
+				pending_pick_mode = "gear"
+				pending_pick_mult = mult
+				pick_pending = true
+				draw_n = 0
+				add_log("ギアチェンジ: 捨てるカードをクリックで選んでください")
+		"pickdraw":
+			if not hand.is_empty():
+				pending_discard_pick = true
+				pending_pick_mode = "tier"
+				pending_pick_mult = mult
+				pick_pending = true
+				draw_n = 0
+				add_log("トレードイン: 捨てるカードをクリックで選んでください")
+	if mult > 1 and draw_n > 0:
+		draw_n *= 2
+	for d in draw_n:
+		draw_card()
+	# --- スラグ/トークンの追加 ---
+	for j in int(c["junk_add"]):
+		draw_pile.append("slug")
+		junk_generated += 1
+	if int(c["junk_add"]) > 0:
+		draw_pile.shuffle()
+		add_log("デッキにスラグ %d枚が混ざった" % int(c["junk_add"]))
+	if int(c.get("add_token", 0)) > 0:
+		for t in int(c["add_token"]):
+			draw_pile.append("chibi")
+		draw_pile.shuffle()
+		add_log("山札に「ちびブースト」%d枚を追加" % int(c["add_token"]))
+	if int(c.get("add_token_hand", 0)) > 0:
+		for t in int(c["add_token_hand"]):
+			hand.append("chibi")
+		add_log("手札に「ちびブースト」%d枚を追加" % int(c["add_token_hand"]))
+	# --- 山札を捨てる（パージラン） ---
+	if int(c.get("shed", 0)) > 0 and not shed_done:
+		var shn := mini(int(c["shed"]), draw_pile.size())
+		for s2 in shn:
+			played_pile.append(draw_pile.pop_back())
+		if shn > 0:
+			add_log("山札を %d枚捨てた（残り%d枚）" % [shn, draw_pile.size()])
+	# --- オーバーヒート判定と締め ---
 	if temperature >= TEMP_MAX:
 		speed = speed / 2
 		temperature = TEMP_OVERHEAT_FLOOR
 		add_log("【オーバーヒート】エンジンが焼きついた！ 速度が半分になり、温度は %d まで低下" % TEMP_OVERHEAT_FLOOR, true)
 	add_log("%s 使用（熱+%d / 速度+%d）→ 速度 %d / 温度 %d" % [c["name"], heat, eff_gain, speed, temperature])
-	if tutorial_mode and tutorial_step < TUTORIAL_SEQ.size():
+	if tutorial_mode and tutorial_step < TUTORIAL_HINTS.size():
 		tutorial_step += 1
-		if tutorial_step < TUTORIAL_SEQ.size():
+		if tutorial_step < TUTORIAL_HINTS.size():
 			add_log("ステップ%d: %s" % [tutorial_step + 1, TUTORIAL_HINTS[tutorial_step]])
 	if speed >= target:
 		on_stage_clear()
 		return
 	refresh_battle()
-
 func is_stuck() -> bool:
 	return hand.is_empty()
 
@@ -2415,12 +2690,12 @@ func show_good_event() -> void:
 		{"t": "整備班の合流", "d": "デッキと山札からスラグを全て取り除く", "f": "fix"},
 		{"t": "予備タンク装着", "d": "次のステージの開始速度 +8", "f": "tank"},
 		{"t": "強化パーツ入手", "d": "このラン中、速度増加効果 +1（永続）", "f": "perm"},
-		{"t": "補給トラック", "d": "「ニトロ噴射」1枚をデッキに追加", "f": "nitro"},
+		{"t": "補給トラック", "d": "「ニトロブースト」1枚をデッキに追加", "f": "nitro"},
 		{"t": "軽量化", "d": "デッキからランダムに1枚を取り除く（デッキ圧縮）", "f": "thin"},
-		{"t": "冷却材の発見", "d": "「水冷システム」1枚をデッキに追加", "f": "watercool"},
+		{"t": "冷却材の発見", "d": "「放熱ラジエーター」1枚をデッキに追加", "f": "radiator"},
 		{"t": "整備士の知恵", "d": "次のステージは全カードの熱コスト-2", "f": "coolwisdom"},
 		{"t": "追い風予報", "d": "次のステージの目標速度 -10%", "f": "tailwind"},
-		{"t": "補給ドローン", "d": "「リカバリー走行」1枚をデッキに追加", "f": "recover"},
+		{"t": "補給ドローン", "d": "「テールウィンド」1枚をデッキに追加", "f": "tailcard"},
 		{"t": "ちびブースト量産", "d": "「ちびブースト」2枚をデッキに追加", "f": "chibi2"},
 	]
 	choices.shuffle()
@@ -2446,14 +2721,14 @@ func apply_good_event(f: String) -> void:
 		"thin":
 			if run_deck.size() > 1:
 				run_deck.remove_at(rng.randi_range(0, run_deck.size() - 1))
-		"watercool":
-			run_deck.append("watercool")
+		"radiator":
+			run_deck.append("radiator")
 		"coolwisdom":
 			next_cost_mod = -1
 		"tailwind":
 			next_target_mult = 0.9
-		"recover":
-			run_deck.append("recover")
+		"tailcard":
+			run_deck.append("tailwind")
 		"chibi2":
 			run_deck.append("chibi")
 			run_deck.append("chibi")
@@ -2652,17 +2927,24 @@ func trait_names_text() -> String:
 	return "なし" if names.is_empty() else "・".join(names)
 
 # ---------------------------------------------------------------- デッキ構築のグループ表示
+# ドロー扱いになるカードか（Web版 cardDraws と同じ判定）
+func card_draws(id: String) -> bool:
+	var c: Dictionary = CARDS[id]
+	return int(c["draw"]) > 0 or str(c["special"]) in ["slip", "wheel", "cycletop", "pickdraw", "gearfilter"]
+
+# 役割分類（Web版 roleOf と同じルール）
 func card_role(id: String) -> String:
 	var c: Dictionary = CARDS[id]
-	if int(c["draw"]) > 0 or str(c["special"]) in ["slipbonus", "endless", "purge", "tradein"]:
+	var t := str(c.get("tags", ""))
+	if card_draws(id):
 		return "draw"
-	if int(c.get("cool", 0)) > 0 or str(c["special"]) == "vent":
+	if int(c.get("cool", 0)) > 0 or t.contains("冷却"):
 		return "cool"
-	if int(c["buff"]) > 0 or str(c["special"]) in ["twin", "overclock"]:
+	if int(c.get("boost", 0)) > 0 or int(c.get("power", 0)) > 0 or int(c.get("disc_amt", 0)) > 0 or int(c.get("volt_ch", 0)) > 0 or str(c["special"]) == "overclock":
 		return "buff"
-	if str(c["special"]) in ["chain", "shiftup", "redzone", "draft"]:
+	if str(c["special"]) in ["chain", "draft", "relay", "sync", "echo", "burst", "adren", "sparkchain", "gravity"] or t.contains("コンボ") or t.contains("連携"):
 		return "combo"
-	if int(c["gain"]) > 0:
+	if int(c["gain"]) > 0 or str(c["special"]) in ["slugpress", "lastgear", "swarm", "thermal", "thermalfull", "recycle"]:
 		return "speed"
 	return "support"
 
@@ -2677,12 +2959,13 @@ func deckbuild_groups() -> Array:
 					ids.append(id)
 			result.append([str(r[1]), Color(0.55, 0.9, 1.0), ids])
 	elif build_group_mode == 2:
-		for ax in ["スラグ軸", "圧縮軸", "量産軸", "コンボ軸", ""]:
+		for ax in ["スラグ軸", "圧縮軸", "量産軸", "手札軸", "熱連携軸", "冷却軸", "ドロー", "コンボ・連携", "強化・軽減", "基本・汎用"]:
 			var ids2: Array = []
 			for id in POOL:
 				if axis_tag(id) == ax:
 					ids2.append(id)
-			result.append([("その他（軸なし）" if ax == "" else ax), Color(0.55, 0.9, 1.0), ids2])
+			if not ids2.is_empty():
+				result.append([ax, Color(0.55, 0.9, 1.0), ids2])
 	elif build_group_mode == 3:
 		var tier_heads: Array = ["強いカード（黄色の枠 ― 1枚まで）", "普通のカード（青の枠 ― 2枚まで）", "弱いカード（灰色の枠 ― 3枚まで）"]
 		var tier_order: Array = [2, 1, 0]
@@ -2728,7 +3011,7 @@ func show_howto() -> void:
 	clear_overlay()
 	overlay_box.custom_minimum_size = Vector2(680, 0)
 	overlay_box.add_child(make_label("遊び方", 26, Color(0.65, 0.95, 0.85)))
-	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。スリップストリーム等の追加ドローもコンボが条件。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・コンボ軸を意識すると組みやすい。表示の切り替え（おすすめ順／役割別／軸別／強さ順／発熱順／名前順）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。\n\n【実績】A0クリア、A5クリア、隠しステージ9クリア、A5の2回連続クリアで実績が解除される。タイトルの「実績」ボタンで確認でき、解除状況はセーブデータに残る。A5の連続クリア記録は、A5クリアを挟まない敗北やラン破棄で0に戻る。"
+	var text := "【目的】30枚のデッキを組み、8ステージ全てで目標速度に到達すればクリア。\n\n【速度と温度】速度はクリアの目標。カードを使うとエンジン温度が上がり、100に達するとオーバーヒート（速度が半分になり、温度は40まで低下）。冷却カードで温度を管理しよう。\n\n【コンボ】カードを使うたびコンボ数が増え、コンボ参照カードが強くなる。コンボドローは3枚以上使った後、バーストエンドはコンボボーナスの発生回数で伸びる。\n\n【デッキ構築】同名は灰色枠3枚・青色枠2枚・黄色枠1枚まで。スラグ軸・圧縮軸・量産軸・手札軸・熱連携軸などを意識すると組みやすい。表示の切り替え（おすすめ順／役割別／軸別／強さ順／発熱順／名前順）や軸プリセットも活用しよう。\n\n【バイク】デッキ構築前に4台から選べる。フレイムはA0クリア、ホーリーは隠しステージ9クリアで解放される。\n\n【ステージ特性】高温地帯・悪路・強風地帯・長距離コースなど、ステージごとに特性がある。バトル画面の上部と情報パネルに表示される。ステージ3〜6の特性はランごとにランダムで入れ替わる（ルート選択画面でそのランの割り当てを確認できる）。\n\n【イベント】奇数ステージの後は有利なイベント（3択）、偶数ステージの後は不利なイベントが発生する。ステージ2の後にはルート選択。\n\n【隠し要素】A5をクリアした後のA5ランでステージ8を突破すると、隠しステージ9「天災の真核」に突入できる。\n\n【アセンション】クリアするたびに高い難易度が解放される（最大A5）。\n\n【実績】A0クリア、A5クリア、隠しステージ9クリア、A5の2回連続クリアで実績が解除される。タイトルの「実績」ボタンで確認でき、解除状況はセーブデータに残る。A5の連続クリア記録は、A5クリアを挟まない敗北やラン破棄で0に戻る。"
 	var l := make_label(text, 15)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overlay_box.add_child(l)
@@ -2752,18 +3035,23 @@ func start_tutorial() -> void:
 	temperature = TEMP_START
 	stage_buff = 0
 	perm_buff = 0
-	pending_discount = 0
-	pending_double = false
+	boost_next = 0
+	volt_charges = 0
+	disc_amt = 0
+	disc_charges = 0
 	pending_double_all = false
 	pending_discard_pick = false
+	pending_pick_mode = ""
+	pending_pick_mult = 1
 	overclock_heat_extra = 0
 	cards_played = 0
 	last_gain = 0
+	last_id = ""
 	junk_generated = 0
 	zero_played = 0
 	stage_cost_mod = 0
-	draw_pile = ["gear"]
-	hand = ["accel", "coolant", "slip", "chain"]
+	draw_pile = ["heatsink"]
+	hand = ["accel", "coolant", "drift", "accel", "quick"]
 	played_pile = []
 	log_lines.clear()
 	overlay.visible = false
@@ -2777,7 +3065,7 @@ func start_tutorial() -> void:
 func show_tutorial_clear() -> void:
 	tutorial_mode = false
 	event_shell("チュートリアル完了！", Color(0.65, 0.95, 0.85))
-	overlay_box.add_child(make_label("目標速度に到達！ 加速・冷却・ドロー・コンボの基本はバッチリ。\n次はデッキ構築から本番のランに挑戦しよう。", 16))
+	overlay_box.add_child(make_label("目標速度に到達！ 加速・冷却・ドロー・連携の基本はバッチリ。\n次はデッキ構築から本番のランに挑戦しよう。", 16))
 	var b1 := make_button("デッキ構築へ", 18)
 	b1.pressed.connect(show_deckbuild)
 	overlay_box.add_child(b1)
