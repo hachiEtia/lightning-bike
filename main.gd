@@ -3,7 +3,8 @@ extends Control
 ## 速度は「クリア目標」。カードのコストは新要素「エンジン温度」で管理する。
 
 const SAVE_PATH := "user://lightning_bike.cfg"
-const VERSION := "1.2.5"
+const VERSION := "1.2.6"
+const RESOLUTIONS: Array = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
 const UPDATE_API_URL := "https://api.github.com/repos/hachiEtia/lightning-bike/releases/latest"
 const RELEASES_URL := "https://github.com/hachiEtia/lightning-bike/releases/latest"
 const HAND_SIZE := 5
@@ -227,10 +228,15 @@ var stage_label: Label
 var end_turn_btn: Button
 var overlay: Control
 var overlay_box: VBoxContainer
+var overlay_scroll: ScrollContainer = null
+var overlay_panel: PanelContainer = null
+var display_res_index := 1             # 解像度プリセットのインデックス（RESOLUTIONS）
+var display_fullscreen := false        # フルスクリーン表示か
 
 func _ready() -> void:
 	rng.randomize()
 	load_save()
+	apply_display_settings()
 	update_http = HTTPRequest.new()
 	update_http.timeout = 10.0
 	add_child(update_http)
@@ -244,6 +250,8 @@ func load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		unlocked_ascension = int(cfg.get_value("progress", "unlocked_ascension", 0))
+		display_res_index = clampi(int(cfg.get_value("display", "resolution_index", 1)), 0, RESOLUTIONS.size() - 1)
+		display_fullscreen = bool(cfg.get_value("display", "fullscreen", false))
 		if cfg.has_section("presets"):
 			for key in cfg.get_section_keys("presets"):
 				var raw: Variant = cfg.get_value("presets", key, {})
@@ -261,6 +269,8 @@ func store_save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE_PATH)
 	cfg.set_value("progress", "unlocked_ascension", unlocked_ascension)
+	cfg.set_value("display", "resolution_index", display_res_index)
+	cfg.set_value("display", "fullscreen", display_fullscreen)
 	if cfg.has_section("presets"):
 		cfg.erase_section("presets")
 	for pname in deck_presets:
@@ -278,6 +288,53 @@ func set_persistent_flag(flag_name: String, value: Variant = true) -> void:
 
 func get_persistent_flag(flag_name: String, default_value: Variant = false) -> Variant:
 	return persistent_flags.get(flag_name, default_value)
+
+# ---------------------------------------------------------------- 画面設定（解像度/フルスクリーン）
+# 選択は lightning_bike.cfg の display セクションに保存され、次回起動時にも適用される
+func apply_display_settings() -> void:
+	if OS.has_feature("web"):
+		return
+	if display_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var size: Vector2i = RESOLUTIONS[clampi(display_res_index, 0, RESOLUTIONS.size() - 1)]
+	DisplayServer.window_set_size(size)
+	# ウィンドウが画面からはみ出さないよう、画面中央に配置し直す
+	var usable := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	if usable.size.x > 0 and usable.size.y > 0:
+		var pos := usable.position + Vector2i(Vector2(usable.size - size) * 0.5)
+		DisplayServer.window_set_position(pos)
+
+func set_display_setting(idx: int, fs: bool) -> void:
+	display_res_index = clampi(idx, 0, RESOLUTIONS.size() - 1)
+	display_fullscreen = fs
+	store_save()
+	apply_display_settings()
+	show_display_settings()
+
+func show_display_settings() -> void:
+	overlay.visible = true
+	battle_ui.visible = false
+	clear_overlay()
+	overlay_box.custom_minimum_size = Vector2(680, 0)
+	overlay_box.add_child(make_label("画面設定", 26, Color(0.65, 0.95, 0.85)))
+	overlay_box.add_child(make_label("解像度（ウィンドウサイズ）を選べます。\n選択するとすぐに反映され、設定は保存されるので次回起動時も同じ大きさで起動します。", 14, Color(0.85, 0.88, 0.92)))
+	for i in RESOLUTIONS.size():
+		var size: Vector2i = RESOLUTIONS[i]
+		var suffix := ""
+		if i == display_res_index and not display_fullscreen:
+			suffix = "（現在の設定）"
+		var b := make_button("%d x %d%s" % [size.x, size.y, suffix], 17)
+		b.pressed.connect(func() -> void: set_display_setting(i, false))
+		overlay_box.add_child(b)
+	var fs_btn := make_button("フルスクリーン%s" % ("（現在の設定）" if display_fullscreen else ""), 17)
+	fs_btn.pressed.connect(func() -> void: set_display_setting(display_res_index, true))
+	overlay_box.add_child(fs_btn)
+	overlay_box.add_child(make_label("ゲーム画面自体は 1280 x 720 を基準に描画され、どの大きさでも全体が表示されます（見切れません）。", 12, Color(0.7, 0.78, 0.85)))
+	var back := make_button("タイトルに戻る", 16)
+	back.pressed.connect(show_title)
+	overlay_box.add_child(back)
 
 # ---------------------------------------------------------------- 実績
 func unlock_achievement(aid: String) -> void:
@@ -503,7 +560,7 @@ func build_ui() -> void:
 	# 左: ライダーとバイク
 	var left := VBoxContainer.new()
 	left.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	left.offset_left = 14; left.offset_top = -170; left.offset_right = 258; left.offset_bottom = 120
+	left.offset_left = 14; left.offset_top = -200; left.offset_right = 258; left.offset_bottom = 100
 	battle_ui.add_child(left)
 	var bike := TextureRect.new()
 	bike.texture = load("res://assets/riding.png")
@@ -545,7 +602,7 @@ func build_ui() -> void:
 	# 下部: 手札（扇形レイアウト用エリア）
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_left = 8; bottom.offset_top = -262; bottom.offset_right = -346; bottom.offset_bottom = -8
+	bottom.offset_left = 8; bottom.offset_top = -288; bottom.offset_right = -346; bottom.offset_bottom = -8
 	bottom.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.07, 0.1, 0.9)))
 	battle_ui.add_child(bottom)
 	hand_area = Control.new()
@@ -579,7 +636,7 @@ func build_ui() -> void:
 	battle_ui.add_child(fx_glow)
 	# エフェクト: 熱の粒子（バイク付近から上昇）
 	fx_heat = CPUParticles2D.new()
-	fx_heat.position = Vector2(135, 470)
+	fx_heat.position = Vector2(135, 420)
 	fx_heat.emitting = false
 	fx_heat.amount = 40
 	fx_heat.lifetime = 1.1
@@ -618,10 +675,27 @@ func build_ui() -> void:
 	var opanel := PanelContainer.new()
 	opanel.add_theme_stylebox_override("panel", panel_style(Color(0.07, 0.1, 0.15, 0.97)))
 	center.add_child(opanel)
+	overlay_panel = opanel
+	# 内容が画面より大きくなる画面（デッキ構築・遊び方など）でも見切れないよう、
+	# パネル内をスクロール可能にする。収まる場合は従来通り内容サイズで表示される
+	overlay_scroll = ScrollContainer.new()
+	overlay_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	opanel.add_child(overlay_scroll)
 	overlay_box = VBoxContainer.new()
 	overlay_box.add_theme_constant_override("separation", 10)
 	overlay_box.custom_minimum_size = Vector2(680, 0)
-	opanel.add_child(overlay_box)
+	overlay_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overlay_scroll.add_child(overlay_box)
+
+# オーバーレイパネルの大きさを「内容の希望サイズ」と「画面サイズ-余白」の小さい方に合わせる
+func fit_overlay() -> void:
+	if overlay_scroll == null or overlay == null or not overlay.visible:
+		return
+	var vp := get_viewport_rect().size
+	var want := overlay_box.get_combined_minimum_size()
+	var target := Vector2(minf(want.x, maxf(vp.x - 24.0, 200.0)), minf(want.y, maxf(vp.y - 24.0, 200.0)))
+	if overlay_scroll.custom_minimum_size != target:
+		overlay_scroll.custom_minimum_size = target
 
 func clear_overlay() -> void:
 	for c in overlay_box.get_children():
@@ -650,6 +724,7 @@ func add_log(text: String, important: bool = false) -> void:
 # ---------------------------------------------------------------- タイトル
 func _process(delta: float) -> void:
 	fx_time += delta
+	fit_overlay()
 	if not battle_ui.visible or fx_glow == null:
 		return
 	# 熱エフェクト: 55以上でグローと粒子、温度が高いほど強い
@@ -872,6 +947,9 @@ func show_title() -> void:
 	var ach_btn := make_button("実績", 16)
 	ach_btn.pressed.connect(show_achievements)
 	menu_row.add_child(ach_btn)
+	var disp_btn := make_button("画面設定", 16)
+	disp_btn.pressed.connect(show_display_settings)
+	menu_row.add_child(disp_btn)
 	update_notice_label = make_label("", 15, Color(1.0, 0.85, 0.4))
 	update_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overlay_box.add_child(update_notice_label)
@@ -1034,10 +1112,15 @@ func show_deckbuild() -> void:
 		for id in ids:
 			grid.add_child(make_pool_item(id))
 	# 右: 現在のデッキ + 操作ボタン
+	# カラムが縦に長くなるため、プールと同じ高さのスクロール内に収めて見切れを防ぐ
+	var side_scroll := ScrollContainer.new()
+	side_scroll.custom_minimum_size = Vector2(346, 470)
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_row.add_child(side_scroll)
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 8)
-	side.custom_minimum_size = Vector2(330, 0)
-	main_row.add_child(side)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side_scroll.add_child(side)
 	side.add_child(make_label("現在のデッキ", 18, Color(0.65, 0.95, 0.85)))
 	var deck_panel := PanelContainer.new()
 	deck_panel.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.07, 0.1, 0.95)))
@@ -1354,11 +1437,21 @@ func refresh_battle() -> void:
 				unusable.append(i)
 		order = usable + unusable
 	var n := order.size()
-	var area_w := maxf(get_viewport_rect().size.x - 370.0, 300.0)
-	var area_h := maxf(hand_area.size.y, 246.0)
+	# 手札エリアの実寸を使う（レイアウト確定前はパネル内寸の想定値で代用）
+	var area_w := hand_area.size.x
+	if area_w < 100.0:
+		area_w = maxf(get_viewport_rect().size.x - 378.0, 300.0)
+	var area_h := hand_area.size.y
+	if area_h < 100.0:
+		area_h = 260.0
+	# 扇形の回転で端カードの上端の角が左右に振れる分を差し引いて配置し、
+	# 画面の左右端でも見切れないようにする
+	var rot_max_rad := deg_to_rad(absf(float(maxi(0, n - 1)) * 0.5 * 3.0))
+	var swing := CARD_H * sin(rot_max_rad)
+	var usable_w := maxf(area_w - swing * 2.0, CARD_W)
 	var step := CARD_W
 	if n > 1:
-		step = minf(120.0, (area_w - CARD_W) / float(n - 1))
+		step = minf(120.0, (usable_w - CARD_W) / float(n - 1))
 	var total_w := CARD_W + step * float(maxi(0, n - 1))
 	var start_x := (area_w - total_w) * 0.5
 	var center := float(maxi(0, n - 1)) * 0.5
@@ -1371,7 +1464,9 @@ func refresh_battle() -> void:
 		var card := make_card_button(idx, hand[idx])
 		hand_area.add_child(card)
 		var tx := start_x + step * float(pos)
-		var ty := (area_h - CARD_H) * 0.5 + absf(float(pos) - center) * 5.0
+		# 扇形: 端のカードほど持ち上げる。下端は回転で角が沈む分も含め必ずエリア内に収め、
+		# 画面下端で見切れないようにする（従来は端のカードが下にはみ出して見切れていた）
+		var ty := maxf(area_h - CARD_H - 4.0 - absf(float(pos) - center) * 4.5, 0.0)
 		card.position = Vector2(tx, ty)
 		card.rotation_degrees = (float(pos) - center) * 3.0
 		card.pivot_offset = Vector2(CARD_W * 0.5, CARD_H)
